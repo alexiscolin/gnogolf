@@ -7,9 +7,11 @@ import fs from "node:fs";
 const board = fs.readFileSync(new URL("../components/Leaderboard.tsx", import.meta.url), "utf8");
 const save = fs.readFileSync(new URL("../components/game/useSave.ts", import.meta.url), "utf8");
 
-void test("Get this name: no click, no Enter, while the simulation runs or the name is not found free", () => {
-  assert.match(board, /<Button variant="chain" type="submit" disabled=\{busy \|\| !free \|\| used === undefined\}>/, "the button");
-  assert.match(board, /const take = async \(e: FormEvent\) => \{\n    e\.preventDefault\(\);\n    if \(!account \|\| !free \|\| used === undefined\) return;/, "take itself");
+void test("Get this name: no click, no Enter, while the fee is unsized (simulation running, or failed with the bests unread) or the name is not found free", () => {
+  assert.match(board, /const unsized = used === undefined \|\| \(used === null && bests == null\);/, "unsized");
+  assert.ok(board.indexOf("const bests = useBests(") < board.indexOf("const unsized ="), "bests read before unsized");
+  assert.match(board, /<Button variant="chain" type="submit" disabled=\{busy \|\| !free \|\| unsized\}>/, "the button");
+  assert.match(board, /const take = async \(e: FormEvent\) => \{\n    e\.preventDefault\(\);\n    if \(!account \|\| !free \|\| unsized\) return;/, "take itself");
 });
 
 void test("a save's card (typed): no rank read for a Claim it does not sign", () => {

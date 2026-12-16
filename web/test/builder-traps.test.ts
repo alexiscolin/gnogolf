@@ -5,6 +5,7 @@
 // the ground drawn under them, slopes too.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import os from "node:os";
 import * as THREE from "three";
 import { host, hexOf, lane, PERIOD, rail } from "./builder-fixture.ts";
 import { loadWorld } from "./scene-harness.ts";
@@ -236,8 +237,9 @@ void test("a clamp and a drag move stay quick on a busy board (the walk: 4 strid
   for (let k = 0; k < 4; k++) check.piece(movePiece(p, [40 + k * 0.25, 40]));
   const move = (performance.now() - t0) / 4;
   // (about 250 ms and 30 ms alone, a few times that with the whole suite running beside it; 5.6 s and 200 ms alone
-  // when every probe searched for traps; a CI runner is a few times slower again)
-  const room = process.env.CI ? 4 : 1;
+  // when every probe searched for traps; a CI runner is a few times slower again). A machine busier than its cores
+  // (load average 28 failed it) stretches the bounds by as much: the trap search's 20x still shows past that.
+  const room = (process.env.CI ? 4 : 1) * Math.max(1, os.loadavg()[0] / os.cpus().length);
   assert.ok(clamp < 2500 * room, `clamp ${clamp.toFixed(0)} ms`);
   assert.ok(move < 400 * room, `a drag move ${move.toFixed(0)} ms`);
 });

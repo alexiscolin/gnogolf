@@ -3,6 +3,7 @@
 
 import { RULES, PKG_PATH, BYTE_PRICE, isAddress, isSlug, nameShape, errorKind, type Chain } from "./chain";
 import { trackError } from "./analytics";
+import { hostOf, isLoopback } from "./network";
 import type { HoleState, Mode, Vec2, Zone } from "./types";
 
 /** An Adena answer: its status, and a code, a type or a message when it failed. */
@@ -117,13 +118,13 @@ const port = (u: string) => {
   }
 };
 /** Whether Adena's network n is this page's chain: its chain id, on any node of it (Adena's own gnoland-1 and onyx-1 are on onbloc's RPCs, not the page's).
- *  The playground's "dev" is also Adena's built-in local network, another node: there the node must be this one. With no chain id from Adena, the node decides
+ *  A local chain's id ("dev") is also Adena's built-in local network, another node: in the playground or on a loopback RPC the node must be this one. With no chain id from Adena, the node decides
  *  (null: n cannot say). With none from the page, only this very node is ours: never Adena's word for it. */
 function ours(n: Network, chainId: string | null | undefined, rpc: string) {
   const url = rpcOf(n), node = url ? port(url) === port(walletNode(rpc)) : null;
   if (!chainId) return node === true;
   if (!n.chainId) return node;
-  return n.chainId === chainId && (!playground() || node !== false);
+  return n.chainId === chainId && ((!playground() && !isLoopback(hostOf(rpc))) || node !== false);
 }
 // Adena's answer to a switch to the network it is on already
 const REDUNDANT = "REDUNDANT_CHANGE_REQUEST";

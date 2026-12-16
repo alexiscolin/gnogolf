@@ -214,7 +214,10 @@ So the new rules go to a new path and take over (docs/backlog-mainnet.md,
    v3, and on the old v2
    `call gno.land/r/$NS/gnogolf/golf/v2 SetSuccessor 20000000 $GOLF`, so its
    pages say where the course went.
-4. Steps 4 to 6 above on gnomes, with onyx's own treasury, multisig and
+4. Before the onyx site: the bot check's workflow must write one list per chain,
+   `onyx-1/flags.json` and `gnoland-1/flags.json` (the site proxies `/flags/:chain/flags.json`;
+   a missing list hides nobody, silently). Check onyx's is fresh: it last changed 2026-11-24.
+5. Steps 4 to 6 above on gnomes, with onyx's own treasury, multisig and
    site (`NEXT_PUBLIC_NETWORK=testnet`, `NEXT_PUBLIC_REALM` v3);
    `SetEarnedOpen` only after v3's `-verify`.
 

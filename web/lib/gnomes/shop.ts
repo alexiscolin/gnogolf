@@ -285,7 +285,7 @@ export function promoWords(p: Promo, now: number) {
 }
 
 /** What the buy panel says instead of buying: its button's words (off) and one note; play: the note links to a hole. */
-export interface WhyNot { button: string; note: string; play?: true; connect?: true }
+interface WhyNot { button: string; note: string; play?: true; connect?: true }
 export function whyNot(r: CanBuy, c: Collection, g: Pick<Listed, "id" | "tier" | "home">, now: number): WhyNot | null {
   if (r.ok) return null;
   const t = g.tier as SaleTier, i = tierIndex(c, t), from = `From ${theWorld(g.home)}.`;

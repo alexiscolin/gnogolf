@@ -291,6 +291,8 @@ test("ensureNetwork: the retried switch still failing names the RPC to remove in
 
 // Adena's own gnoland-1 and onyx-1 networks are on onbloc's RPCs (adena-wallet resources/chains/chains.json), not the page's
 const ONBLOC = "https://rpc.onbloc.xyz:443";
+// a page on a public chain (any node of it is ours); a loopback page RPC holds Adena to that very node
+const PUBLIC = "https://rpc.gno.land:443";
 /** Runs f as the local playground (scripts/try-local.sh) builds it. */
 async function playground(f: () => Promise<void>) {
   process.env.NEXT_PUBLIC_PLAYGROUND = "1";
@@ -304,7 +306,7 @@ async function playground(f: () => Promise<void>) {
 test("ensureNetwork: this chain on another node (Adena's built-in mainnet) is taken as it is: no switch, no AddNetwork", async () => {
   const { a, calls } = fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: CHAIN, rpcUrl: ONBLOC } }) });
   setWindow({ adena: a });
-  await recordRound(roundArgs());
+  await recordRound(roundArgs({ rpc: PUBLIC }));
   assert.deepEqual(calls.map((c) => c.name), ["GetNetwork", "DoContract"]);
 });
 
@@ -314,7 +316,7 @@ test("ensureNetwork: switched onto this chain on another node: signed there", as
     GetNetwork: (i) => ({ status: "success", data: i === 0 ? { chainId: "other", rpcUrl: RPC } : { chainId: CHAIN, rpcUrl: ONBLOC } }),
   });
   setWindow({ adena: a });
-  await recordRound(roundArgs());
+  await recordRound(roundArgs({ rpc: PUBLIC }));
   assert.deepEqual(calls.map((c) => c.name), ["GetNetwork", "SwitchNetwork", "GetNetwork", "DoContract"]);
 });
 
@@ -361,8 +363,11 @@ test("ensureNetwork: in the playground, switched but to the wrong RPC under the 
 
 test("onOurNode: with the chain id, any node of this chain is ours (the playground's excepted); another chain is not", async () => {
   setWindow({ adena: fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: CHAIN, rpcUrl: ONBLOC } }) }).a });
-  assert.equal(await onOurNode(RPC, CHAIN), true);
-  assert.equal(await onOurNode(RPC, "chain-b"), false);
+  assert.equal(await onOurNode(PUBLIC, CHAIN), true);
+  assert.equal(await onOurNode(PUBLIC, "chain-b"), false);
+  // a local node (gnodev on :36657, chain id "dev") is not Adena's built-in "dev" on :26657
+  assert.equal(await onOurNode("http://127.0.0.1:36657", CHAIN), false);
+  assert.equal(await onOurNode("http://localhost:26657", CHAIN), false);
   await playground(async () => assert.equal(await onOurNode(RPC, CHAIN), false));
   setWindow({ adena: fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: CHAIN, rpcUrl: RPC } }) }).a });
   await playground(async () => assert.equal(await onOurNode(RPC, CHAIN), true));
@@ -373,12 +378,12 @@ test("send: the transaction is pinned to this chain on Adena's own RPC for it, a
   // on Adena's own node of this chain: pinned there, the RPC string untouched, so Adena does not move
   let f = fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: CHAIN, rpcUrl: ONBLOC + "/" } }) });
   setWindow({ adena: f.a });
-  await recordRound(roundArgs());
+  await recordRound(roundArgs({ rpc: PUBLIC }));
   assert.deepEqual(info(f.calls), { chainId: CHAIN, rpcUrl: ONBLOC + "/" });
   // switched there first: pinned on where it landed
   f = fakeAdena({ hasGetNetwork: true, GetNetwork: (i) => ({ status: "success", data: i === 0 ? { chainId: "other", rpcUrl: RPC } : { chainId: CHAIN, rpcUrl: ONBLOC } }) });
   setWindow({ adena: f.a });
-  await sendTip({ from: ADDR, to: ADDR, gnot: 1, price: 0.001, chainId: CHAIN, rpc: RPC });
+  await sendTip({ from: ADDR, to: ADDR, gnot: 1, price: 0.001, chainId: CHAIN, rpc: PUBLIC });
   assert.deepEqual(info(f.calls), { chainId: CHAIN, rpcUrl: ONBLOC });
   // the playground: the page's own node, Adena's "dev" being another
   await playground(async () => {

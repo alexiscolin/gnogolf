@@ -32,6 +32,10 @@
   friend to beat you.
 - **The Builder**: draw a hole, hole it in every weather, publish it under
   your name.
+- **Gnomes**: golfer gnomes kept on chain as NFTs (GRC721). Buy one in the
+  shop with GNOT, or earn one of nine by playing; equip it and everyone sees
+  it next to your name. They are cosmetic: a gnome never changes a shot. On
+  the testnet they carry a TESTNET ribbon and cost test GNOT only.
 
 ## How it works
 
@@ -113,6 +117,9 @@ Each of these folders has a README that says where to start.
 - [docs/try-local.md](docs/try-local.md): the whole game on your machine,
   wallets and shop included.
 - [CLIENT.md](CLIENT.md): how to write your own client.
+- [The gnomes realm](docs/specs/gnomes-realm.md) and [their design](docs/gnomes/design.md):
+  the sale, the earned gnomes, royalties, and how each gnome is drawn.
+- [docs/deploy-mainnet.md](docs/deploy-mainnet.md): deploying to mainnet, then onyx.
 - [docs/golf.md](docs/golf.md), [physics](docs/physics.md),
   [course](docs/course.md): the realm's API, the physics, the hole format.
 - [docs/pitch.md](docs/pitch.md): the game in one page, to share.

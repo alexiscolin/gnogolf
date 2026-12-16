@@ -846,6 +846,8 @@ export function NameForm({ chain, account, chainId, price, lead, onNamed, typed,
   // gnokey's Claim asks what Register and Claim use simulated in one transaction (adena.ts gnokeyName), else claimGas(bests)
   const free = !!reg && pay != null && !!stem && !hint && why === "";
   const used = useSimGas(chain, typed ? null : account || keyAddr, free ? [[reg, "Register", [name], pay], [chain.realm, "Claim", []]] : null);
+  // the fee not sized yet: the simulation still running, or failed with the bests not read either (nameGas(null), a whole course)
+  const unsized = used === undefined || (used === null && bests == null);
   useEffect(() => {
     let live = true;
     void chain.nameReg().then((r) => live && setReg(r), () => {});
@@ -864,7 +866,7 @@ export function NameForm({ chain, account, chainId, price, lead, onNamed, typed,
   };
   const take = async (e: FormEvent) => {
     e.preventDefault();
-    if (!account || !free || used === undefined) return; // as the button: a name found free, its simulation answered
+    if (!account || !free || unsized) return; // as the button: a name found free, its fee sized
     setErr(null);
     setBusy(true);
     try {
@@ -903,8 +905,8 @@ export function NameForm({ chain, account, chainId, price, lead, onNamed, typed,
           <span aria-hidden="true">nym-</span>
           <input value={stem} onChange={(e) => (setErr(null), setStem(e.target.value.toLowerCase().replace(/^nym-/, "").trim()))} aria-label="Your gno.land name, after nym-" placeholder="golfer123" spellCheck={false} autoCapitalize="off" autoComplete="off" maxLength={16} />
         </label>
-        {/* the simulation not answered yet: the fee would be sized for a whole course (nameGas(null), 1.9 GNOT kept) */}
-        {!typed && account && <Button variant="chain" type="submit" disabled={busy || !free || used === undefined}>{busy ? "Adena…" : "Get this name"}</Button>}
+        {/* the fee not sized yet: it would be a whole course's (nameGas(null), 1.9 GNOT kept) */}
+        {!typed && account && <Button variant="chain" type="submit" disabled={busy || !free || unsized}>{busy ? "Adena…" : "Get this name"}</Button>}
       </span>
       <small className={bad ? "nameform__err" : !stem || hint || why === undefined ? "" : "nameform__ok"} aria-live="polite">
         {typed && !stem

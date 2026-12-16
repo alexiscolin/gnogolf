@@ -42,7 +42,7 @@ const sized = (sim: Sim | null | undefined, gas: number, bytes: number) =>
 /** config.gno maxBatch: the most ids one Buy takes. */
 export const MAX_BATCH = 5;
 /** How a call is sized: first, the wallet holds no gnome yet (or it is not known): its first stores more; sim, the chain's simulation of it. */
-export interface Sizing { first?: boolean; sim?: Sim | null }
+interface Sizing { first?: boolean; sim?: Sim | null }
 /** The gnomes' calls, checked: an id a whole number, a list 1 to MAX_BATCH of them once each, coins a whole ugnot amount, a kind one of UNLOCKS' (earned.gno earnedKinds: what MintEarned takes). */
 export const gnomeCall = {
   buy: (ids: readonly number[], total: number, { first = true, sim }: Sizing = {}): GnomeCall => {
