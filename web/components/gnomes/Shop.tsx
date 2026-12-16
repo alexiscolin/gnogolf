@@ -24,7 +24,7 @@ import { know, tokenSkin } from "@/lib/gnomes/wear";
 import { served as catalogue, type Served } from "@/lib/gnomes/served";
 import { Closes, GnomeCard, LookSwitch, SaleLine, ShareOne, TierFilter } from "./parts";
 import { SearchButton, SearchRow, useSearch } from "@/components/Search";
-import { BlankShelf, SaleSlot, SHOP_HEAD, ShopPitch } from "./ShopFrame";
+import { BlankShelf, SaleSlot, SHOP_HEAD, ShopPitch, TestNote } from "./ShopFrame";
 import { knownSale } from "@/lib/gnomes/sale";
 import { portraitsOf, savedLook, saveLook, type Look } from "@/lib/gnomes/onchain";
 import GnomeSheet, { EarnedSheet } from "./GnomeSheet";
@@ -174,6 +174,7 @@ export default function ShopScreen({ chain, account, wallet, onConnect, view, on
     );
   return (
     <FrontScreen className={`front--fit shop${viewing === "all" ? " shop--sale" : ""}`} back="Back" onBack={onBack} onAbout={onAbout} eyebrow={viewing === "all" ? SHOP_HEAD.eyebrow : SHOP_HEAD.page} title={title} dare={viewing === "all" ? <ShopPitch /> : undefined}>
+      <TestNote />
       {/* the sale's card in its place from the first frame (ShopFrame), its closing line's room kept until the sale is
           read (none when it says no date): nothing moves as they are read */}
       {viewing === "all" && !row && <SaleSlot closes={closingSlot(c) !== "none"} />}

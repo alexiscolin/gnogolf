@@ -46,6 +46,22 @@ const (
 	tokenSymbol = "GNOME"
 )
 
+// testnet marks a deploy as a test's: a TESTNET ribbon on every picture
+// (svg.gno), a "Network: testnet" attribute in every gnome's metadata and
+// "(testnet)" after the collection's name. false is mainnet's; scripts/stage.sh
+// sets it true when it stages without MAINNET=1 (onyx). A var only so the
+// tests can turn it on: nothing in the realm sets it.
+var testnet = false
+
+// collectionName is the collection's name, "(testnet)" after it on a test's
+// deploy.
+func collectionName() string {
+	if testnet {
+		return tokenName + " (testnet)"
+	}
+	return tokenName
+}
+
 // tierAt returns the index of tier name in tiers, or -1.
 func tierAt(name string) int {
 	for i, tr := range tiers {

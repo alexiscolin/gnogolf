@@ -2,6 +2,9 @@
 // sites (Netlify env). The testnet plays with free faucet GNOT; mainnet's GNOT
 // is real, and no faucet gives it (the faucet hub lists testnets only).
 export const NETWORK: "testnet" | "mainnet" = process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "testnet";
+/** The shop's testnet warning (shop, gnome sheet, receipt); "" on mainnet. On process.env itself, not NETWORK, so a
+ *  mainnet build folds it away and carries none of its text. */
+export const TEST_NOTE = process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "" : "Test GNOT have no value. Gnomes here exist only on this testnet; nothing carries over to mainnet.";
 /** Where a testnet's players get free GNOT (NEXT_PUBLIC_FAUCET). */
 export const FAUCET = process.env.NEXT_PUBLIC_FAUCET || "https://faucet.gno.land";
 /** Where players get GNOT (NEXT_PUBLIC_GNOT_URL): the faucet on a testnet; on mainnet "" for none, and they are asked to send GNOT to their address. Never a testnet faucet there. */

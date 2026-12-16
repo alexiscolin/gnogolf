@@ -91,4 +91,4 @@ func look(ti int, s string) string {
 // gno.land/r/test/storedgenesis: 0
 
 // Gas:
-// 1410462876
+// 1410476556

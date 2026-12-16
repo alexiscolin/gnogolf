@@ -95,4 +95,4 @@ func look(ti int, s string) string {
 // gno.land/r/test/storedbuy: 0
 
 // Gas:
-// 1416996202
+// 1417011835

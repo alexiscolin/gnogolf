@@ -199,3 +199,18 @@ func decodeDataURI(t *testing.T, uri string) string {
 	urequire.NoError(t, err)
 	return string(b)
 }
+
+// The testnet ribbon keeps every sample within maxSVG.
+func TestTheTestnetMarkFitsEveryPortrait(t *testing.T) {
+	testnet = true
+	defer func() { testnet = false }()
+	for _, s := range samples {
+		tier := earnedTier
+		if s.tier != "earned" {
+			tier = tierAt(s.tier)
+		}
+		svg := drawGnome(gnome{tier: tier, name: s.name, traits: s.traits})
+		uassert.True(t, strings.HasSuffix(svg, testnetMark+"</svg>"), s.name)
+		uassert.True(t, len(svg) <= maxSVG, s.name+": "+itoa(int64(len(svg)))+" bytes")
+	}
+}

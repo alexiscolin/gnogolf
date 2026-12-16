@@ -75,3 +75,28 @@ func TestAnEarnedTokensMetadataNamesItsKind(cur realm, t *testing.T) {
 	urequire.NoError(t, err)
 	uassert.True(t, strings.HasPrefix(uri, svgDataPrefix))
 }
+
+// A test's deploy (testnet, which stage.sh sets off mainnet) says so in the
+// collection's name, its gnoweb page, every gnome's metadata and picture;
+// mainnet's says none of it (the other tests, testnet off: TestTheTokenIsNamed,
+// TestTokenMetadataIsTheRowsAsAWalletReadsIt, the portraits' goldens).
+func TestATestnetDeploySaysItIsATest(cur realm, t *testing.T) {
+	testnet = true
+	defer func() { testnet = false }()
+	fresh(t, cur)
+	testing.SetRealm(asUser(alice, ugnot(priceOf(1))))
+	Buy(cross(cur), "1")
+	md, _ := TokenMetadata("1")
+	uri, _ := TokenURI("1")
+	uassert.Equal(t, "Gnogolf Gnomes (testnet)", Name())
+	has(t, md, `"description":"Gnome 1 of the Gnogolf Gnomes (testnet): a common`)
+	has(t, md, `{"trait_type":"Network","traitType":"Network","value":"testnet"}]}`)
+	has(t, Render(""), "# Gnogolf Gnomes (testnet)\n")
+	// the ribbon over the same picture, last: the look under it is the gnome's, unchanged
+	g, _ := tokenAt(1)
+	testnet = false
+	off := drawGnome(g)
+	uassert.False(t, strings.Contains(off, "TESTNET"))
+	uassert.Equal(t, strings.TrimSuffix(off, "</svg>")+testnetMark+"</svg>", decodeDataURI(t, uri))
+	has(t, decodeDataURI(t, uri), ">TESTNET</text>")
+}

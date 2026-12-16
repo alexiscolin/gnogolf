@@ -16,7 +16,10 @@
 #   MAINNET=1 scripts/stage.sh nym-alexiscolin000 /tmp/stage mainnet
 #
 # MAINNET=1 leaves out v1 and v2's import_v1.gno (the migration of onyx's v1
-# records): mainnet starts with no v1 to read.
+# records): mainnet starts with no v1 to read. Without it the gnomes are a
+# test's: gnomes' config.gno "var testnet = false" is staged true (a TESTNET
+# ribbon on every picture, "(testnet)" after the collection's name, a
+# "Network: testnet" attribute), so no onyx gnome passes for mainnet's.
 #
 # It copies each package's files but its tests into <out>/gno.land/…, as they
 # are but for the prefix: [pr]/gnogolf/ becomes [pr]/<ns>/gnogolf/ in the
@@ -37,8 +40,10 @@ if ! printf %s "$ns" | grep -Eqx 'nym-[a-z]{5,13}[0-9]{3}'; then
 	echo "stage.sh: $ns is not a nym name (nym-<5 to 13 letters><3 digits>)" >&2
 	exit 1
 fi
-to() { sed "s#gno\.land/\([pr]\)/gnogolf/#gno.land/\1/$ns/gnogolf/#g"; }
-back() { sed "s#gno\.land/\([pr]\)/$ns/gnogolf/#gno.land/\1/gnogolf/#g"; }
+off=false on=true
+[ "${MAINNET:-}" = 1 ] && on=false
+to() { sed -e "s#gno\.land/\([pr]\)/gnogolf/#gno.land/\1/$ns/gnogolf/#g" -e "s#^var testnet = $off\$#var testnet = $on#"; }
+back() { sed -e "s#gno\.land/\([pr]\)/$ns/gnogolf/#gno.land/\1/gnogolf/#g" -e "s#^var testnet = $on\$#var testnet = $off#"; }
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 pkgs="gno.land/p/gnogolf/physics gno.land/p/gnogolf/course gno.land/p/gnogolf/weblink gno.land/p/gnogolf/jsonq gno.land/r/gnogolf/golf gno.land/r/gnogolf/store gno.land/r/gnogolf/golf/v2 gno.land/r/gnogolf/gnomes"
@@ -77,6 +82,10 @@ for pkg in $pkgs; do
 		fi
 	done
 done
+if [ "$(grep -rh '^var testnet = ' "$out/gno.land")" != "var testnet = $on" ]; then
+	echo "stage.sh: gnomes' testnet is not staged $on, once" >&2
+	fail=1
+fi
 if grep -rn 'gno\.land/[pr]/gnogolf' "$out/gno.land"; then
 	echo "stage.sh: a repo path is still named above" >&2
 	fail=1

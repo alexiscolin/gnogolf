@@ -29,6 +29,7 @@ import { BOX_A, BOX_B, LINKS, SIGN_NOTE, TRUST, chainCosts, orderButton, parLine
 import { tokenSkin } from "@/lib/gnomes/wear";
 import { portraitsOf, type Look } from "@/lib/gnomes/onchain";
 import { EarnedTile, LookSwitch, ShareOne, TierChip, Tile } from "./parts";
+import { TestNote } from "./ShopFrame";
 
 type Account = { address: string; chainId: string };
 
@@ -290,6 +291,7 @@ export default function GnomeSheet({ g, shop, chain, c, account, region, now, wa
               {row && <p className="gsheet__price">{gnot(price)} GNOT <small>{cost ? chainCosts(cost) : "+ chain costs"}</small></p>}
               {row && parLine(g.tier, price) && <p className="gsheet__par">{parLine(g.tier, price)}</p>}
               <ul className="trust">{TRUST.slice(0, 2).map((t) => <li key={t}>{t}</li>)}</ul>
+              <TestNote />
             </div>
           ) : null}
           {traits && (
@@ -333,6 +335,7 @@ export default function GnomeSheet({ g, shop, chain, c, account, region, now, wa
       body = (
         <>
           {head(true, "Review your order")}
+          <TestNote />
           {step.note}
           {!account && <p className="gsheet__line">{hasAdena() ? "Connect Adena, the gno.land wallet, to order, or order with gnokey below." : "Ordering takes a gno.land wallet: Adena, or gnokey below."}</p>}
           {!account && wallet.error && <p className="note note--bad" role="alert">{wallet.error}</p>}
@@ -381,6 +384,7 @@ export default function GnomeSheet({ g, shop, chain, c, account, region, now, wa
           {head(true, "Your receipt")}
           <div className="receipt" id="receipt">
             <h3>Receipt: Gnogolf gnome purchase</h3>
+            <TestNote />
             {order && receipt({ ...order, at: step.when || 0, hash: step.hash, realm: shop.realm, chainId: (costs && costs.chainId) || "", consents: [BOX_A, BOX_B], paid }).map((l) => <p key={l}>{l}</p>)}
           </div>
           <div className="gsheet__foot"><Button variant="primary" className="btn--wide" onClick={() => window.print()}>Print or save as PDF</Button></div>

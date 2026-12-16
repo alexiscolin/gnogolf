@@ -49,7 +49,7 @@ func init(cur realm) { setUp(0, cur, ownerAtDeploy(unsafe.OriginCaller(), runtim
 // sales closed, earned gnomes closed. rlm must be this realm's live cur, which
 // grc721 records as the token's home. Tests call it for a fresh collection.
 func setUp(_ int, rlm realm, deployer address) {
-	token, ledger = grc721.NewToken(tokenName, tokenSymbol, 0, rlm)
+	token, ledger = grc721.NewToken(collectionName(), tokenSymbol, 0, rlm)
 	teller = ledger.CallerTeller()
 	royalties, royaltyLedger = royalty.NewRoyalty(ledger, royaltyBps)
 	ledger.RegisterExtension(holdings{})

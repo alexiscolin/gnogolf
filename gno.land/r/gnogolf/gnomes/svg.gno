@@ -256,9 +256,20 @@ func drawGnome(g gnome) string {
 	for _, s := range shapes {
 		drawShape(&b, s, pal)
 	}
+	if testnet {
+		b.WriteString(testnetMark)
+	}
 	b.WriteString(`</svg>`)
 	return b.String()
 }
+
+// testnetMark is a test deploy's ribbon (config.gno testnet) across the
+// picture's top right corner, in the gnome's ink and the palette's cream:
+// drawn over the picture, never part of its look (lookKey), so a gnome's look
+// and its uniqueness are the same with it or without.
+const testnetMark = `<path fill="#` + ink + `" d="M150 0h52l54 54v52z"/>` +
+	`<text x="216" y="40" transform="rotate(45 216 40)" text-anchor="middle" dominant-baseline="central" ` +
+	`font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="18" letter-spacing=".5" fill="#fdf6e9">TESTNET</text>`
 
 // A layer is one art line drawGnome paints: its index (layerArt) and the
 // hat code it moves with (shapesOf), 0 for none.

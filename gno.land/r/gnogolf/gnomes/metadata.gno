@@ -31,6 +31,9 @@ func TokenMetadata(tid string) (string, error) {
 	if g.tier == earnedTier {
 		attrs += "," + trait("Kind", earnedKinds[g.kind-1])
 	}
+	if testnet {
+		attrs += "," + trait("Network", "testnet")
+	}
 	link := ""
 	if siteURL != "" {
 		page := tid // an earned gnome's page is its kind's: /g/<kind>/
@@ -55,6 +58,6 @@ func describe(g gnome) string {
 	if g.tier == earnedTier {
 		return g.name + ", earned in play: " + earnedNeeds[g.kind-1] + ". Bound to its player, cosmetic only."
 	}
-	return g.name + " of the Gnogolf Gnomes: a " + tierName(g.tier) + " of the " + g.series +
+	return g.name + " of the " + collectionName() + ": a " + tierName(g.tier) + " of the " + g.series +
 		" series. A ball to play with, cosmetic only."
 }

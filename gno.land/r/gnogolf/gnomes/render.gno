@@ -37,7 +37,7 @@ func Render(path string) string {
 
 func renderHome() string {
 	var b strings.Builder
-	b.WriteString("# Gnogolf Gnomes\n\nThe ball you play Gnogolf with, as a token: chosen by its number, seen before it is paid for, cosmetic only. " +
+	b.WriteString("# " + collectionName() + "\n\nThe ball you play Gnogolf with, as a token: chosen by its number, seen before it is paid for, cosmetic only. " +
 		"Every gnome sells at its sale's fixed price, to the first who buys it; the nine earned gnomes are minted free once the chain proves the feat.\n\n" +
 		"Every gnome is one of a kind: the chain refuses a new series' row whose name or whose look another gnome has, in any series or among the earned. " +
 		"A name is plain ASCII letters, digits, spaces and - ' ., compared with capitals, spaces and - ' . aside and I, l and 1 as one letter, O and 0 as another; " +

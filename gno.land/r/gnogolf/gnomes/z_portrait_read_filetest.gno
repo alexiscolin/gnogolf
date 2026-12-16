@@ -97,4 +97,4 @@ func look(ti int, s string) string {
 // 199 true 7610
 
 // Gas:
-// 1485013446
+// 1485030044

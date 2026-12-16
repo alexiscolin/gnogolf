@@ -214,6 +214,15 @@ So the new rules go to a new path and take over (docs/backlog-mainnet.md,
    site (`NEXT_PUBLIC_NETWORK=testnet`, `NEXT_PUBLIC_REALM` v3);
    `SetEarnedOpen` only after v3's `-verify`.
 
+Onyx's gnomes say they are a test's, so nobody takes one for mainnet's (the
+genesis rows are the same on both, and onyx's faucet hands out test GNOT):
+staged without `MAINNET=1`, gnomes' `testnet` is true, so every picture
+carries a TESTNET ribbon, the collection is "Gnogolf Gnomes (testnet)" and
+each gnome's metadata has a "Network: testnet" attribute. The onyx site,
+shop open (`NEXT_PUBLIC_GNOMES=1`), says on the shop, the gnome's sheet, the
+order and the receipt that test GNOT have no value and nothing carries over
+to mainnet (`NEXT_PUBLIC_NETWORK=testnet`; mainnet's build has none of it).
+
 This path was not dry-run: it needs onyx's older store.
 
 ## Rollback

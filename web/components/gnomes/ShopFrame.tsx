@@ -12,6 +12,7 @@ import { FrontScreen } from "@/components/About";
 import { Button } from "@/components/ui";
 import { BlankCard } from "./parts";
 import { SHOP_TITLE } from "@/lib/gnomes/door";
+import { TEST_NOTE } from "@/lib/network";
 
 /** The sale's own head, as every front screen's (About.tsx FrontScreen, the rival's size): its pill, its title, one
  *  line of what it sells; its other pages' pill (a player's gnomes, the player's own: their own title). */
@@ -23,6 +24,8 @@ export const SHOP_HEAD = {
 };
 /** Under the title (FrontScreen's dare): the head's one line. */
 export const ShopPitch = () => <p className="shop__pitch">{SHOP_HEAD.pitch}</p>;
+/** Off mainnet, on every shop screen, the gnome sheet's offer and order, and the receipt: test GNOT and these gnomes are worth nothing. */
+export const TestNote = () => (TEST_NOTE ? <p className="note note--warn" role="note">{TEST_NOTE}</p> : null);
 /** The shelf while it is read: a page of blank cards, each the size of a card on sale. */
 export const BlankShelf = ({ n = 12 }: { n?: number }) => <ul className="gshelf" aria-busy="true">{Array.from({ length: n }, (_, i) => <li key={i}><BlankCard /></li>)}</ul>;
 /** The sale's card while it is read: its room, blank (its height fixed: app/gnomes.css .wcard), with its closing line's
@@ -36,6 +39,7 @@ export const BarSlot = () => <div className="gbar gbar--skel" aria-hidden="true"
 export function ShopSkeleton({ onBack, onAbout, closing, onRetry }: { onBack: () => void; onAbout: () => void; closing: "line" | "none" | "room"; onRetry?: () => void }) {
   return (
     <FrontScreen className="front--fit shop shop--sale" back="Back" onBack={onBack} onAbout={onAbout} eyebrow={SHOP_HEAD.eyebrow} title={SHOP_HEAD.title} dare={<ShopPitch />}>
+      <TestNote />
       <SaleSlot closes={closing !== "none"} />
       <BarSlot />
       {onRetry ? <div className="gempty" role="alert"><p>The shop did not load.</p><Button variant="primary" onClick={onRetry}>Try again</Button></div> : <BlankShelf />}

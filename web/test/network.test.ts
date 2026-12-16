@@ -85,3 +85,12 @@ test("GNOT_URL: the faucet on a testnet; on mainnet only NEXT_PUBLIC_GNOT_URL, n
   assert.equal((await load()).GNOT_URL, "https://gnot.example");
   delete process.env.NEXT_PUBLIC_GNOT_URL;
 });
+
+test("the shop's testnet warning: said off mainnet, empty on mainnet", async () => {
+  delete process.env.NEXT_PUBLIC_NETWORK;
+  assert.match((await load()).TEST_NOTE, /^Test GNOT have no value\. Gnomes here exist only on this testnet; nothing carries over to mainnet\.$/);
+  process.env.NEXT_PUBLIC_NETWORK = "testnet";
+  assert.notEqual((await load()).TEST_NOTE, "");
+  process.env.NEXT_PUBLIC_NETWORK = "mainnet";
+  assert.equal((await load()).TEST_NOTE, "");
+});
