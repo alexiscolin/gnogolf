@@ -101,6 +101,7 @@ func withRows(t *testing.T, rlm realm) *fakeRows {
 	fresh(t, rlm)
 	f := newFake()
 	golfRows = f
+	earnedOpen = true // the course published, the owner has opened them
 	return f
 }
 
@@ -436,20 +437,39 @@ func TestEarnedTraitsAreTheCodecs(t *testing.T) {
 	uassert.Equal(t, len(earnedKinds), len(earnedNames))
 }
 
-// Earned ids start above any catalogue's: 64 series of 1,000 rows end at 64,000.
+// Earned ids start above any catalogue's: 64 series of 720 rows end at 46,080.
 func TestEarnedIDsAreAboveEveryCatalogue(t *testing.T) {
 	uassert.True(t, firstEarned > maxSeries*maxSeriesRows)
 	uassert.Equal(t, int64(1_000_001), int64(firstEarned))
 }
 
-// MintEarned has its own switch, open at deploy: the owner can stop it
-// without pausing the sale, and the sale's switch never stops it.
+// MintEarned starts closed: a cup counts as finished once each of the slots
+// published so far has a best, so a half-published course would let a player
+// mint early. A holed round on a 1-hole course mints nothing until the owner
+// opens them.
+func TestEarnedGnomesStartClosed(cur realm, t *testing.T) {
+	fresh(t, cur)
+	uassert.False(t, EarnedOpen(), "closed at deploy")
+	f := newFake()
+	golfRows = f
+	best(f, hole(f, "garden", 1, 3), "assisted", alice.String(), 1)
+	uassert.True(t, strings.Contains(Proof("wizard", alice), `"reason":"paused"`), Proof("wizard", alice))
+	testing.SetRealm(asUser(alice, nil))
+	urequire.AbortsContains(t, cur, "earned gnomes are paused", func() { MintEarned(cross(cur), "wizard") })
+	testing.SetRealm(asUser(deployer, nil))
+	SetEarnedOpen(cross(cur), true)
+	testing.SetRealm(asUser(alice, nil))
+	uassert.Equal(t, "1000001", MintEarned(cross(cur), "wizard"))
+}
+
+// MintEarned has its own switch: the owner can stop it without pausing the
+// sale, and the sale's switch never stops it.
 func TestEarnedGnomesHaveTheirOwnSwitch(cur realm, t *testing.T) {
 	f := withRows(t, cur)
 	for _, id := range cupHoles(f, "garden", 18) {
 		best(f, id, "assisted", alice.String(), 3)
 	}
-	uassert.True(t, EarnedOpen(), "open at deploy")
+	uassert.True(t, EarnedOpen())
 	testing.SetRealm(asUser(alice, nil))
 	urequire.AbortsContains(t, cur, "only the owner", func() { SetEarnedOpen(cross(cur), false) })
 	testing.SetRealm(asUser(deployer, nil))

@@ -17,8 +17,13 @@ type sale struct {
 	prices       [len(tiers)]int64 // ugnot, per tier, as opened
 }
 
-// sales are in opening order, at most one a series.
-var sales []sale
+// sales are in opening order, at most one a series. saleNames holds each
+// one's series, in the same order: saleOf walks it, one small object, not
+// the sales.
+var (
+	sales     []sale
+	saleNames []string
+)
 
 // prices is what the next sale opens at, per tier.
 var prices [len(tiers)]int64
@@ -41,7 +46,9 @@ func SetPrice(cur realm, tierName string, ugnot int64) {
 // block time, from a day before now to a year after) at the current prices.
 // For its first playerHours (0 for none) only wallets with a record may buy.
 // Owner only, once a series. A genesis sale must start before its closing
-// date, if one is set (close.gno).
+// date, if one is set (close.gno). No sale opens before the treasury has been
+// taken (SetTreasury, then AcceptTreasury from it: so no sale pays the
+// deploying key) and the site set (SetSiteURL).
 func OpenSale(cur realm, name string, start, playerHours int64) {
 	assertOwner(0, cur)
 	if err := openSale(name, start, playerHours); err != nil {
@@ -52,6 +59,12 @@ func OpenSale(cur realm, name string, start, playerHours int64) {
 }
 
 func openSale(name string, start, playerHours int64) error {
+	if !treasuryTaken {
+		return errors.New("gnomes: no sale before the treasury is taken: SetTreasury, then AcceptTreasury from it")
+	}
+	if siteURL == "" {
+		return errors.New("gnomes: no sale before the site is set: SetSiteURL")
+	}
 	si := seriesNamed(name)
 	if si < 0 {
 		return errors.New("gnomes: no series " + name)
@@ -71,6 +84,7 @@ func openSale(name string, start, playerHours int64) error {
 	}
 	sales = append(sales, sale{series: name, start: start,
 		playersUntil: start + playerHours*3600, prices: prices}) // both bounded: no overflow
+	saleNames = append(saleNames, name)
 	return nil
 }
 
@@ -98,13 +112,15 @@ func cancelSale(name string) (sale, error) {
 	}
 	rest := make([]sale, 0, len(sales)-1)
 	sales = append(append(rest, sales[:i]...), sales[i+1:]...)
+	names := make([]string, 0, len(saleNames)-1)
+	saleNames = append(append(names, saleNames[:i]...), saleNames[i+1:]...)
 	return s, nil
 }
 
 // saleOf returns the index of series name's sale, -1 when none.
 func saleOf(name string) int {
-	for i, s := range sales {
-		if s.series == name {
+	for i, n := range saleNames {
+		if n == name {
 			return i
 		}
 	}

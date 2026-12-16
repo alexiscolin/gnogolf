@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFlags, stale, hidden, whyHidden, screen, HIDE_AT } from "../lib/flags.ts";
+import { flagsReader, flagsURL, readFlags, stale, hidden, whyHidden, screen, HIDE_AT } from "../lib/flags.ts";
 import { PLAYS_LIKE_A_PROGRAM } from "../lib/botproof.ts";
 
 const A = "g1" + "a".repeat(38), B = "g1" + "b".repeat(38), C = "g1" + "c".repeat(38);
@@ -49,4 +49,31 @@ test("flags: the hidden rows counted out unless all are shown", () => {
   const rows = [{ player: A }, { player: B }, { player: C }];
   assert.deepEqual(screen(rows, flags, false), { rows: [{ player: C }], hidden: 2 });
   assert.deepEqual(screen(rows, flags, true), { rows, hidden: 0 });
+});
+
+test("flags: one list a chain, at its chain id's path; an id not of a path segment's shape reads none", () => {
+  assert.equal(flagsURL("onyx-1"), "/flags/onyx-1/flags.json");
+  assert.equal(flagsURL("gnoland-1"), "/flags/gnoland-1/flags.json");
+  for (const bad of ["", "..", "a/b", "x?y", "z".repeat(65)]) assert.equal(flagsURL(bad), "/flags/none/flags.json", bad);
+});
+
+test("flagsReader: no list for this chain (404) is none for the visit, fetched once and no alarm; a broken read is said and read again", async () => {
+  const got: string[] = [], said: number[] = [];
+  const answer = (status: number, body = "") => (url: string) => (got.push(url), Promise.resolve({ ok: status === 200, status, text: () => Promise.resolve(body) }));
+  const on = (id: string) => ({ chainId: () => Promise.resolve(id) });
+  let read = flagsReader(answer(404), (h) => said.push(h));
+  for (let i = 0; i < 3; i++) assert.deepEqual((await read(on("gnoland-1"))).flags, {});
+  assert.deepEqual(got, ["/flags/gnoland-1/flags.json"]);
+  assert.equal(said.length, 0);
+  got.length = 0;
+  read = flagsReader(answer(503), (h) => said.push(h));
+  await read(on("onyx-1"));
+  await read(on("onyx-1"));
+  assert.equal(got.length, 2);
+  assert.deepEqual(said, [-1, -1]);
+  said.length = 0;
+  const now = new Date().toISOString();
+  read = flagsReader(answer(200, JSON.stringify({ chain: "onyx-1", updated: now, flags: { [A]: { score: 0.9, said: ["x"] } } })), (h) => said.push(h));
+  assert.equal((await read(on("onyx-1"))).flags[A].score, 0.9);
+  assert.equal(said.length, 0);
 });

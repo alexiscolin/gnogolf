@@ -5,11 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
-  makeShop, soldSet, gnot, landing, utcDate, nowRow, promoOf, promoWords, canBuyCard, showsClosing, closingSlot, theirTitle, whyNot, saleWhyNot, bill, shelf, teamOrder, shareWords, PAGE, onSale, cardFact, saleLine,
+  makeShop, soldSet, gnot, landing, utcDate, nowRow, promoOf, promoWords, canBuyCard, earnedState, refusalWords, refusedCost, showsClosing, closingSlot, theirTitle, whyNot, saleWhyNot, bill, shelf, teamOrder, shareWords, PAGE, onSale, cardFact, saleLine,
   type Collection, type CanBuy, type SeriesRow,
 } from "../lib/gnomes/shop.ts";
 import type { Catalogue } from "../lib/gnomes/catalogue.ts";
-import { depositFor, feeFor } from "../lib/adena.ts";
+import { feeFor } from "../lib/adena.ts";
 
 const catalogue = JSON.parse(fs.readFileSync(new URL("../../data/gnomes.json", import.meta.url), "utf8")) as Catalogue;
 const entries = catalogue.gnomes;
@@ -272,7 +272,9 @@ test("shop: every refusal CanBuy gives has its words: the button's and a note", 
 });
 test("shop: no buyer to ask CanBuy for (no wallet connected): what the sale alone says, in Buy's order and whyNot's words", () => {
   const tansy = { id: 94, tier: "epic" as const, home: "garden" as const };
-  assert.equal(saleWhyNot(collection(), tansy, T0 + 60), null, "on sale");
+  assert.equal(saleWhyNot(collection(), tansy, T0 + 48 * 3600 + 60), null, "on sale to everyone");
+  // the players' window: only a wallet tells whether its holder saved a round, so it says so, and connecting may lift it
+  assert.deepEqual(saleWhyNot(collection(), tansy, T0 + 60), { button: "Players first until Sun 18:00 UTC", note: "Save one round on-chain to buy now.", play: true, connect: true });
   assert.deepEqual(saleWhyNot(collection({ open: false }), tansy, T0 - 60), { button: "Paused for a moment", note: "The sale picks up where it stopped." }, "paused: Buy's first refusal");
   assert.deepEqual(saleWhyNot(collection(), tansy, T0 - 60), { button: "Opens today, 18:00 UTC", note: "From the Garden." });
   assert.deepEqual(saleWhyNot(collection({ series: [genesis({ sale: null })] }), tansy, T0), { button: "Not on sale yet", note: "From the Garden. Its sale opens before Mon 14 Dec, 18:00 UTC, or never." });
@@ -288,18 +290,18 @@ test("shop: a buy with no hash to read, by the gnome read again: landed (the buy
 });
 
 test("shop: the bill: each cost, at most their sum, its total said up to the hundredth, short by what the balance lacks", () => {
-  const b = bill({ price: 333_330_000, bytes: 3849, storagePrice: 100, gas: 50e6, gasPrice: 0.001, balance: 120e6 });
+  const b = bill({ price: 333_330_000, bytes: 3849, cap: 19_234, storagePrice: 100, gas: 50e6, gasPrice: 0.001, balance: 120e6 });
   assert.equal(b.price, 333_330_000);
-  assert.equal(b.deposit, 423_391); // 3,849 bytes at 100 ugnot, and a tenth more, rounded up
-  assert.equal(b.fee, 75_000); // 50M gas at 0.001, half again
-  // the wallet's own rules, the Builder's bill's too (adena.ts): never a copy that drifts from what Adena is asked
-  assert.equal(b.deposit, depositFor(3849, 100));
+  assert.equal(b.deposit, 384_900, "about: the bytes expected at 100 ugnot");
+  assert.equal(b.depositCap, 1_923_400, "at most: the cap the call carries (max_deposit)");
+  assert.equal(b.fee, 50_000); // 50M gas at 0.001
+  // the wallet's own rule (adena.ts): never a copy that drifts from what Adena is asked
   assert.equal(b.fee, feeFor(50e6, 0.001));
-  assert.equal(b.most, 333_330_000 + 423_391 + 75_000);
-  assert.equal(b.total, 333_830_000, "the sum up to the hundredth: never under the most");
+  assert.equal(b.most, 333_330_000 + 1_923_400 + 50_000, "the most the chain can take: price, fee, the deposit's cap");
+  assert.equal(b.total, 335_310_000, "the sum up to the hundredth: never under the most");
   assert.equal(b.short, b.most - 120e6);
-  assert.equal(bill({ price: 0, bytes: 100, storagePrice: 100, gas: 1e6, gasPrice: 0.001, balance: null }).short, null);
-  assert.equal(bill({ price: 0, bytes: 100, storagePrice: 100, gas: 1e6, gasPrice: 0.001, balance: 10e6 }).short, 0);
+  assert.equal(bill({ price: 0, bytes: 100, cap: 100, storagePrice: 100, gas: 1e6, gasPrice: 0.001, balance: null }).short, null);
+  assert.equal(bill({ price: 0, bytes: 100, cap: 100, storagePrice: 100, gas: 1e6, gasPrice: 0.001, balance: 10e6 }).short, 0);
 });
 
 test("shop: the gallery's shelf: all, mine; tier counts; filters; a page of 48", () => {
@@ -406,4 +408,50 @@ test("shop: the sale card's edges: none sold, all sold, not started, players fir
   assert.ok(one.at === "open" && one.tiers.length === 1 && one.legend === null);
   // the words never press: no countdown, no "only", no "last"
   for (const l of [zero, full, teaser, players, paused]) for (const s of [l.label, l.title, l.count, l.at !== "closed" && l.chip ? l.chip.text + l.chip.full : ""]) assert.doesNotMatch(s, /only|last|hurry|left|invest|value/i);
+});
+
+test("shop: every refusal the realm can give a page's call has plain words (docs/specs/gui-design.md), never the raw panic", async () => {
+  const { readFileSync } = await import("node:fs");
+  const dir = new URL("../../gno.land/r/gnogolf/gnomes/", import.meta.url);
+  // the files of the calls a page sends (Buy, Equip, MintEarned) and what they reach; the owner's own refusals are not a page's
+  const owners = /^gnomes: (store has no rules to accept|the rules accepted are|only the owner)/;
+  const said = ["gnomes: rules changed"]; // (MintEarned: "gnomes: " + prove's why)
+  for (const f of ["buy.gno", "gnomes.gno", "equip.gno", "earned.gno", "token.gno", "holdings.gno", "close.gno"]) {
+    const src = readFileSync(new URL(f, dir), "utf8");
+    // each sentence as the realm builds it: its literals, a figure ("7") where it adds one
+    for (const line of src.split("\n")) {
+      const at = line.indexOf('"gnomes: ');
+      if (at < 0) continue;
+      const x = [...line.slice(at).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]).join("7").replace(/ $/, " 7");
+      if (!owners.test(x) && x !== "gnomes: 7") said.push(x); // ("gnomes: " + why: prove's, "rules changed" above)
+    }
+  }
+  // close.gno: only the closing date reaches a Buy (errClosedOn); its other sentences are SetCloseAt's, the owner's
+  const reached = said.filter((x) => !/^gnomes: (publish the genesis first|a closing date is announced|the closing date comes forward|the genesis sale starts on)/.test(x));
+  assert.ok(reached.length >= 25, `the scan found the realm's sentences (${reached.length})`);
+  for (const x of reached) {
+    const w = refusalWords(`--= Error =--\nData: ${x}`);
+    assert.ok(w && !w.includes("gnomes:"), `"${x}" has plain words (got ${w})`);
+  }
+  assert.equal(refusalWords("gnomes: the sale is closed"), "Paused for a moment: buying picks up where it stopped.");
+  assert.equal(refusalWords("gnomes: players only until 2026-12-20 18:00 UTC: finish a hole first"), "Players first until 2026-12-20 18:00 UTC: save one round on-chain to buy now.");
+  assert.equal(refusalWords("gnomes: wrong payment, send exactly 72000000ugnot"), "The price changed while this page was open: it is now 72 GNOT.");
+  assert.equal(refusalWords("gnome 7 is not on sale yet"), null, "only the realm's own words are mapped");
+});
+
+test("shop: what left the wallet after a refusal: nothing before a block, the fee alone once in one", () => {
+  assert.equal(refusedCost(false), "Nothing was sent.");
+  assert.equal(refusedCost(true, 44_000), "Nothing was bought or changed, and the price stayed in your wallet; the network fee (0.044 GNOT) was paid.");
+  assert.match(refusedCost(true), /the network fee was paid/);
+});
+
+test("shop: an earned gnome's sheet, from the player's Proof: claim, or why not", () => {
+  const p = { kind: "wizard", player: "g1u6gljuvfjhfp6rzeud99567tmr5zncl6sa54vd", ok: true, minted: "", holes: 18, finished: 18, missing: [] };
+  assert.deepEqual(earnedState(p, true), { claim: true, say: "The chain proves your feat: this gnome is yours to claim." });
+  assert.equal(earnedState(p, false).claim, false, "earned gnomes switched off");
+  assert.match(earnedState({ ...p, ok: false, reason: "paused" }, true).say, /paused for a moment/);
+  assert.match(earnedState({ ...p, ok: false, reason: "rules changed" }, true).say, /paused for a rules update/);
+  assert.match(earnedState({ ...p, minted: "1000001" }, true).say, /Yours already/);
+  assert.equal(earnedState({ ...p, ok: false, finished: 16, missing: ["garden/1", "garden/4"] }, true).say, "Not earned yet: 16 of 18 holes finished (still to do: garden/1, garden/4).");
+  assert.deepEqual(earnedState(null, true), { claim: false, say: "" }, "not read (no wallet): nothing claimed");
 });

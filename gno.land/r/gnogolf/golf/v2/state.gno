@@ -19,7 +19,7 @@ import (
 // A shot's path (Round, Simulate*) is the flight the chain computed: replay
 // it, never re-simulate. Points far apart are a tunnel: do not interpolate.
 func HoleState(hole string) string {
-	e := readHole(hole)
+	e := shown(readHole(hole))
 	h := e.hole()
 	f := h.Field()
 	var sb strings.Builder
@@ -254,7 +254,20 @@ func Community(after string, limit int) string {
 	var sb strings.Builder
 	sb.WriteString("{" + versionJSON + `,"rows":[`)
 	next := page(community.Iterate, after, limit, func(i int, _ string, v string) {
-		sb.WriteString(sep(i) + holeRow(decodeEntry(v)))
+		sb.WriteString(sep(i) + holeRow(shown(decodeEntry(v))))
+	})
+	sb.WriteString(`],"next":` + jstr(next) + "}")
+	return sb.String()
+}
+
+// Hidden is a page of the community holes the owner hid (Hide), by alias
+// ("<address>/<slug>"), paged like Records: what the lists leave out, read
+// without walking the realm's state.
+func Hidden(after string, limit int) string {
+	var sb strings.Builder
+	sb.WriteString("{" + versionJSON + `,"rows":[`)
+	next := page(hidden.Iterate, after, limit, func(i int, slot string, _ string) {
+		sb.WriteString(sep(i) + jstr(slot))
 	})
 	sb.WriteString(`],"next":` + jstr(next) + "}")
 	return sb.String()

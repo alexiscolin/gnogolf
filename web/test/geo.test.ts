@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { BLOCKED, shopInRegion, readGeo } from "../lib/gnomes/geo.ts";
+import { BLOCKED, shopInRegion, readGeo, regionView } from "../lib/gnomes/geo.ts";
 
 test("geo: an answer opens or shuts the shop; no answer is not one (null), never read as a region's no", async () => {
   const asked: string[] = [];
@@ -65,4 +65,15 @@ test("geo: netlify.toml: the country rules carry exactly geo.ts's list, then eve
   const geo = all.filter((r) => field(r, "from") === "/geo.json");
   assert.deepEqual(geo.map((r) => field(r, "to")), ["/geo-blocked.json", "/geo-open.json"]);
   assert.ok(forced(geo[1]) && !/conditions/.test(geo[1]));
+});
+
+test("geo: the shop screen shows the sale on a clear yes alone: slow, failed and blocked answers show none of it", async () => {
+  // slow: asked, not answered yet (the screen holds undefined while the read is in flight)
+  let answer: (r: Response) => void = () => {};
+  const slow = readGeo(() => new Promise<Response>((res) => (answer = res)), null);
+  assert.equal(regionView(undefined), "wait", "unanswered: nothing of the sale");
+  answer({ ok: true, json: () => Promise.resolve({ shop: true }) } as Response);
+  assert.equal(regionView(await slow), "open", "then a yes opens it");
+  assert.equal(regionView(await readGeo(() => Promise.reject(new Error("offline")), null)), "retry", "failed: Try again, no sale");
+  assert.equal(regionView(await readGeo(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ shop: false }) } as Response), null)), "shut", "blocked");
 });

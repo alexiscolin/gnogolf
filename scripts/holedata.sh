@@ -14,11 +14,11 @@
 # --check writes nothing. It fails unless data/holes.txt and golf's
 # parity_data_test.gno are what the hole realms give (check.sh runs it).
 #
-# Env: GNO, the gno binary (the onyx toolchain's: see check.sh).
+# Env: GNO, the gno binary (the toolchain's: see check.sh).
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
+toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
 GNO=${GNO:-$toolchain/gno}
 : "${GNOHOME:=$toolchain/gnohome}"
 export GNOHOME

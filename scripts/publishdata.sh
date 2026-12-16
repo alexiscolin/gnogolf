@@ -17,14 +17,14 @@
 #   REALM        the golf realm (gno.land/r/gnogolf/golf/v2)
 #   REMOTE       the node (127.0.0.1:26657)
 #   CHAINID      its chain id (dev)
-#   GNOKEY       the gnokey (the onyx toolchain's: see check.sh)
+#   GNOKEY       the gnokey (the toolchain's: see check.sh)
 #   MAX_DEPOSIT  a call's storage deposit cap (10000000ugnot; a hole stores 4 to 35 KB)
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 realm=${REALM:-gno.land/r/gnogolf/golf/v2}
 remote=${REMOTE:-127.0.0.1:26657}
 chainid=${CHAINID:-dev}
-toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
+toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
 gnokey=${GNOKEY:-$toolchain/gnokey}
 holes=$root/data/holes.txt
 

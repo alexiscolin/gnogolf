@@ -24,11 +24,13 @@ var (
 var (
 	treasury        address
 	pendingTreasury address // the address SetTreasury offered it to, "" if none
+	treasuryTaken   bool    // an AcceptTreasury has taken it: no sale opens before (openSale)
 )
 
 // siteURL is the game's site, "" until the owner sets it. A gnome's page is
 // <site>g/<id>/, TokenMetadata's external_url. The image is the on-chain SVG,
-// so nothing a wallet shows depends on it.
+// so nothing a wallet shows depends on it; still, no sale opens before it is
+// set (openSale), so no gnome sold lacks his page.
 var siteURL string
 
 // testDeployer owns the collection under `gno test`, which deploys with no
@@ -130,7 +132,7 @@ func AcceptTreasury(cur realm) {
 		panic("gnomes: no treasury is offered to you")
 	}
 	from := treasury
-	treasury, pendingTreasury = caller, ""
+	treasury, pendingTreasury, treasuryTaken = caller, "", true
 	if err := royaltyLedger.SetDefaultRoyalty(treasury, royaltyBps); err != nil {
 		panic(err)
 	}
@@ -149,15 +151,18 @@ func SetSiteURL(cur realm, url string) {
 	chain.Emit("SiteURLSet", "url", url)
 }
 
-// Sweep sends the treasury the ugnot the realm holds: coins sent to it outside
-// a sale. Owner only.
-func Sweep(cur realm) {
+// Sweep sends the treasury all the realm holds of denom: coins sent to it
+// outside a sale, of any denom (a sale's own go to the treasury in the call).
+// The denom is named, never listed from the realm's balance: anyone can send
+// the realm a new denom, so a list would cost what strangers make it. Owner
+// only.
+func Sweep(cur realm, denom string) {
 	assertOwner(0, cur)
-	amount := banker.NewReadonlyBanker().GetCoin(cur.Address(), payDenom)
+	amount := banker.NewReadonlyBanker().GetCoin(cur.Address(), denom) // panics on a malformed denom
 	if amount <= 0 {
 		return
 	}
 	banker.NewBanker(banker.BankerTypeRealmSend, cur).
-		SendCoins(cur.Address(), treasury, chain.NewCoins(chain.NewCoin(payDenom, amount)))
-	chain.Emit("Swept", "amount", itoa(amount), "to", treasury.String())
+		SendCoins(cur.Address(), treasury, chain.NewCoins(chain.NewCoin(denom, amount)))
+	chain.Emit("Swept", "amount", itoa(amount), "denom", denom, "to", treasury.String())
 }

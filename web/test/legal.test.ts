@@ -7,7 +7,7 @@ import { BOX_A, BOX_B, review, orderButton, chainCosts, parLine, receipt, jstDat
 import { totalOf } from "../lib/gnomes/shop.ts";
 
 const closes = Date.UTC(2026, 11, 13, 18) / 1000; // Sun 13 Dec 2026, 18:00 UTC = Mon 14 Dec, 03:00 JST
-const order = { name: "Tansy of the Garden", id: 94, tier: "epic", n: 1, price: 336e6, deposit: 310_000, fee: 150_000, total: totalOf(336e6, 310_000, 150_000), address: "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5", closesAt: closes, now: closes - 86400 * 60 };
+const order = { name: "Tansy of the Garden", id: 94, tier: "epic", n: 1, price: 336e6, deposit: 310_000, depositCap: 1_841_000, fee: 150_000, total: totalOf(336e6, 1_841_000, 150_000), address: "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5", closesAt: closes, now: closes - 86400 * 60 };
 
 const all = (r: ReturnType<typeof review>) => [r.total, ...r.pay, ...r.terms];
 test("legal: the order, term by term, before the wallet opens (§1.1): its total first, what is paid, then the terms", () => {
@@ -18,9 +18,9 @@ test("legal: the order, term by term, before the wallet opens (§1.1): its total
   const at = (k: string) => rows.find(([x]) => x === k)![1];
   assert.equal(at("Item"), "Tansy of the Garden (#94, Epic), 1 item");
   assert.equal(at("Price"), "336 GNOT");
-  assert.equal(at("Other costs"), "Storage deposit about 0.31 GNOT (held by the chain, returned if you burn the gnome) + network fee about 0.15 GNOT. Neither is paid to us.");
+  assert.equal(at("Other costs"), "Storage deposit about 0.31 GNOT, at most 1.85 (held by the chain, returned if you burn the gnome) + network fee 0.15 GNOT. Neither is paid to us.");
   assert.equal(r.total[0], "Total");
-  assert.equal(at("Total"), "336.46 GNOT at most");
+  assert.equal(at("Total"), "338 GNOT at most");
   assert.equal(at("Delivery"), "Delivered at once to g1jg8m…sqf5, in the same transaction.");
   assert.equal(at("Sale period"), "The genesis sale closes on Sun 13 Dec, 18:00 UTC (Mon 14 Dec, 03:00 JST).");
   assert.match(at("Cancellation"), /^No returns, cancellations or refunds once the transaction is final/);
@@ -29,6 +29,8 @@ test("legal: the order, term by term, before the wallet opens (§1.1): its total
   const open = all(review({ ...order, closesAt: 0 }));
   assert.deepEqual(open.map(([k]) => k), rows.map(([k]) => k));
   assert.equal(open.find(([k]) => k === "Sale period")![1], "The genesis sale has no closing date: it runs until sold out, unless one is announced later.");
+  // no wallet connected (the gnokey route): the same order, delivered to the key that signs
+  assert.equal(all(review({ ...order, address: null })).find(([k]) => k === "Delivery")![1], "Delivered at once to the account that signs, in the same transaction.");
 });
 
 test("legal: two boxes, each its own; the button names the obligation to pay, never Next, Send or Continue (§1.2, §1.3)", () => {
@@ -58,15 +60,18 @@ test("legal: a sheet's chain costs, from the review's own estimate; a price's go
 });
 
 test("legal: the receipt carries every field (§3): seller, date in UTC and JST, item, contract, price and costs, delivery, transaction, terms, consents as ticked", () => {
-  const lines = receipt({ ...order, at: Date.UTC(2026, 9, 6, 18, 4) / 1000, hash: "3F9AC21B", realm: "gno.land/r/nym-x/gnogolf/gnomes", chainId: "gnoland-1", consents: [BOX_A, BOX_B] });
+  const lines = receipt({ ...order, at: Date.UTC(2026, 9, 6, 18, 4) / 1000, hash: "3F9AC21B", realm: "gno.land/r/nym-x/gnogolf/gnomes", chainId: "gnoland-1", consents: [BOX_A, BOX_B], paid: { fee: 150_000, deposit: 250_200 } });
   const text = lines.join("\n");
   for (const want of [SELLER.name, "Tue 6 Oct 2026, 18:04 UTC (Wed 7 Oct, 03:04 JST)", "Tansy of the Garden, #94, Epic", "gno.land/r/nym-x/gnogolf/gnomes",
-    "336 GNOT (+ network fee 0.15 GNOT, storage deposit 0.31 GNOT held by the chain)", order.address, "3F9AC21B", "gnoland-1", BOX_A, BOX_B, "No returns or refunds once final"])
+    "336 GNOT (+ network fee 0.15 GNOT, storage deposit 0.2502 GNOT held by the chain)", order.address, "3F9AC21B", "gnoland-1", BOX_A, BOX_B, "No returns or refunds once final"])
     assert.ok(text.includes(want), `the receipt says ${want}`);
   assert.ok(text.includes("Sale period: The genesis sale closes on Sun 13 Dec, 18:00 UTC (Mon 14 Dec, 03:00 JST)."), "the receipt keeps the sale period");
-  assert.ok(receipt({ ...order, closesAt: 0, at: 0, hash: "", realm: "r", chainId: "c", consents: [BOX_A] }).includes("Sale period: The genesis sale has no closing date: it runs until sold out, unless one is announced later."));
-  assert.ok(receipt({ ...order, at: 0, hash: "", realm: "r", chainId: "c", consents: [BOX_A] }).includes("Transaction: in your wallet's history (permanent record on c)"), "no hash (the wallet gave none): where it is");
-  assert.ok(!receipt({ ...order, at: 0, hash: "x", realm: "r", chainId: "c", consents: [BOX_A] }).join("\n").includes(BOX_B), "only the boxes shown and ticked");
+  assert.ok(receipt({ ...order, closesAt: 0, at: 0, hash: "", realm: "r", chainId: "c", consents: [BOX_A], paid: null }).includes("Sale period: The genesis sale has no closing date: it runs until sold out, unless one is announced later."));
+  assert.ok(receipt({ ...order, at: 0, hash: "", realm: "r", chainId: "c", consents: [BOX_A], paid: null }).includes("Transaction: in your wallet's history (permanent record on c)"), "no hash (the wallet gave none): where it is");
+  assert.ok(!receipt({ ...order, at: 0, hash: "x", realm: "r", chainId: "c", consents: [BOX_A], paid: null }).join("\n").includes(BOX_B), "only the boxes shown and ticked");
+  // what was paid is the chain's (the transaction's fee and its deposit events); unknown, the order's figures are said as estimates, never as paid
+  assert.ok(receipt({ ...order, at: 0, hash: "x", realm: "r", chainId: "c", consents: [BOX_A], paid: null }).includes(
+    "Price paid: 336 GNOT (+ network fee and storage deposit, estimated: fee about 0.15 GNOT, deposit at most 1.85 GNOT held by the chain; your wallet's history has the exact figures)"));
 });
 
 test("legal: JST is UTC+9, said as the copy says it", () => {

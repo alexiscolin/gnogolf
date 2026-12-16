@@ -55,7 +55,7 @@ Everything below runs on-chain; the dapp reads it.
   passes, the best in its weather, a new best of yours, or your first record
   there, then the place.
 - **Suspected bots are hidden in the dapp only.** The bot check (see [below](#bot-check))
-  writes the list the site serves at `/flags.json`. The hole and course tabs and
+  writes the list the site serves at `/flags/<chain id>/flags.json`. The hole and course tabs and
   the cups' records to beat hide the players on it by default, with a "Show all" toggle that
   writes out why under each of them ("Hidden here: …"). A hidden player sees a
   line on the board saying so, why, that their records stay on the chain, and
@@ -68,7 +68,8 @@ Everything below runs on-chain; the dapp reads it.
 The physics is public and deterministic, so a bot can play perfectly, and the
 chain cannot tell. The bot check flags rounds that look machine-made, and never
 hides a player for playing well. It runs every 12 hours (a scheduled job,
-reads only) and publishes the list the site serves at `/flags.json`:
+reads only) and publishes, for each chain the game is on, the list the site serves at
+`/flags/<chain id>/flags.json`:
 `{ updated, chain, records, pending, flags: { <address>: { score, said, proof } } }`,
 the hidden players only, in the words the board shows (`said`). The dapp reads
 it only if `chain` is the one it plays on, hides a player from 0.5, and calls a

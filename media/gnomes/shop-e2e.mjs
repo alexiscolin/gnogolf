@@ -143,6 +143,8 @@ for (const width of [390, 1280]) {
   await click(b, ".gsheet button", "Order with obligation to pay");
   say(await until(b, w, `document.querySelector(".gsheet h2")?.textContent.includes("yours!")`, 60e3), "signed, read back: yours");
   say((await owner(5)) === env.p1, "the chain: p1 holds #5");
+  const buy = w?.signed.find((x) => x.func === "Buy" && x.ok);
+  say(!!buy && /^[1-9]\d*ugnot$/.test(buy.maxDeposit) && Number.parseInt(buy.maxDeposit) <= 10e6, "the Buy signed under the page's deposit cap, as Adena gets it", buy ? buy.maxDeposit : "no Buy signed");
   const done = await b.ev(`({ series: document.querySelector(".gsheet__meta")?.textContent || "", shares: document.querySelectorAll(".gsheet .gshare").length, icons: document.querySelectorAll(".gsheet .share__icon").length, first: document.querySelector(".gsheet__foot .btn")?.textContent || "" })`);
   say(/#5 · (the only|one of \d+) \w+ of [\w ]+ · 1 of \d+/.test(done.series) && done.shares === 1 && !done.icons && done.first.startsWith("Play with"), "yours: his place in the series, one share button, Play first", JSON.stringify(done));
   await shot(b, "bought-1280");

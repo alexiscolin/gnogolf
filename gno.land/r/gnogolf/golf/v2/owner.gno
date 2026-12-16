@@ -6,6 +6,8 @@ import (
 	"chain/runtime/unsafe"
 	"strconv"
 	"strings"
+
+	"gno.land/r/gnogolf/store"
 )
 
 // The course's owner is golf's only role: the deployer, set at init. Checks
@@ -58,9 +60,19 @@ func Successor() string { return successor }
 // isOwner is the one owner check: a live role, held by the caller.
 func isOwner(caller address) bool { return owner != "" && caller == owner }
 
+// free refuses coins sent with a call straight from a user (maketx call
+// -send): golf takes no payment, and has no way to send coins on. Every
+// crossing function checks it first, those that write through begin.
+func free(cur realm) {
+	if cur.Previous().IsUserCall() && len(unsafe.OriginSend()) > 0 {
+		panic(errNoCoins)
+	}
+}
+
 // Transfer offers the role to another address, which takes it with Accept.
 // Owner only. Offering it to the owner cancels a pending offer.
 func Transfer(cur realm, to address) {
+	free(cur)
 	if !isOwner(cur.Previous().Address()) {
 		panic("golf: only the owner can transfer the course")
 	}
@@ -78,6 +90,7 @@ func Transfer(cur realm, to address) {
 
 // Accept takes the role a Transfer offered the caller.
 func Accept(cur realm) {
+	free(cur)
 	caller := cur.Previous().Address()
 	if owner == "" || pending == "" || caller != pending {
 		panic("golf: no transfer of the course is offered to you")
@@ -90,6 +103,7 @@ func Accept(cur realm) {
 // Renounce gives the role up for good: no owner, no offer, and none possible.
 // Owner only.
 func Renounce(cur realm) {
+	free(cur)
 	if !isOwner(cur.Previous().Address()) {
 		panic("golf: only the owner can renounce the course")
 	}
@@ -108,6 +122,7 @@ const (
 // is https://, at most 100 of letters, digits and "-._~/:%", with no query or
 // fragment: a hole's link adds "?cup=…&hole=…" to it.
 func SetPlayURL(cur realm, url string) {
+	free(cur)
 	if !isOwner(cur.Previous().Address()) {
 		panic("golf: only the owner can move the play link")
 	}
@@ -137,6 +152,7 @@ func validURL(u string) bool {
 // course went, and play goes on here. golf does not check that the realm
 // exists.
 func SetSuccessor(cur realm, pkgpath string) {
+	free(cur)
 	if !isOwner(cur.Previous().Address()) {
 		panic("golf: only the owner can name a successor")
 	}
@@ -150,13 +166,27 @@ func SetSuccessor(cur realm, pkgpath string) {
 	chain.Emit(EventSuccessorSet, "successor", pkgpath)
 }
 
+// Ready tells store these rules are on chain, once store's owner has proposed
+// them as its writer: they take over store.DELAY later (store says when). Owner
+// only. store takes it from its proposed realm alone, once a proposal: this is
+// how golf/v2 comes back after another realm took over (store.Propose it, then
+// Ready here).
+func Ready(cur realm) {
+	free(cur)
+	if !isOwner(cur.Previous().Address()) {
+		panic("golf: only the owner can say these rules are ready")
+	}
+	store.Ready(cross(cur))
+}
+
 // Hide takes a community hole ("<address>/<slug>", every version) off the lists
 // (the hub, Holes, the 3D game), for a scam or abuse in its name or note.
-// hide=false puts it back. Owner only. Its data, rounds and page stay,
-// Community still lists it, and a new version stays hidden. A hole already as
-// asked is left alone, with no event.
+// hide=false puts it back. Owner only. Its data, rounds and page stay, and
+// Community still lists it, but every read shows its name as "Hidden hole"
+// and no note (shown); a new version stays hidden. A hole already as asked is
+// left alone, with no event.
 func Hide(cur realm, slot string, hide bool) {
-	begin()
+	begin(cur)
 	hideNow(cur, slot, hide)
 	flush(cur)
 }
@@ -196,6 +226,20 @@ func hideNow(cur realm, slot string, hide bool) {
 	chain.Emit(EventHoleHidden, "slot", slot, "hidden", strconv.FormatBool(hide))
 }
 
+// hiddenName is a hidden hole's name on every read (shown).
+const hiddenName = "Hidden hole"
+
+// shown is e as a read shows it: a version of a hidden community hole keeps
+// its page, data and records, never the name and note it was hidden for.
+func shown(e *entry) *entry {
+	if e.official || !hidden.Has(e.slot) {
+		return e
+	}
+	c := *e
+	c.name, c.note = hiddenName, ""
+	return &c
+}
+
 // publishing is whether PublishMine is open. It is closed at deploy.
 var publishing bool
 
@@ -206,6 +250,7 @@ func Publishing() bool { return publishing }
 // Owner only. Closing only stops new holes and versions: every published hole
 // stays playable and listed. Setting it as it is does nothing.
 func SetPublishing(cur realm, open bool) {
+	free(cur)
 	if !isOwner(cur.Previous().Address()) {
 		panic("golf: only the owner can open or close publishing")
 	}

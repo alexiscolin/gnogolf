@@ -15,7 +15,7 @@ is made from, run the script, commit both.
 
 `scripts/publishdata.sh` publishes `holes.txt`. The checks, which `scripts/check.sh` runs too:
 ```sh
-scripts/holedata.sh --check   # needs the onyx toolchain
+scripts/holedata.sh --check   # needs the toolchain
 cd web && npm run gnomes -- --check && npm run gnomes:rows -- --check && npm run gnomes:looks && npm run scene:looks
 ```
 

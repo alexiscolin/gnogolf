@@ -19,6 +19,9 @@ gnomes' proof waits for the owner to accept the new rules (`AcceptRules`).
 Amended by decision 013 (2026-10-18): the research brief's waves (a range of ids
 opened at a time) are gone; a series is sold in one sale, every gnome of it
 at once. The passages below say the sale as it now is.
+Amended by decision 014 (2026-12-15): a row's name and look are unique
+across the catalogue, a series' rows are an object apart, and the storage
+and gas figures below are a v1.8.1 chain's.
 
 ## Context
 
@@ -52,14 +55,16 @@ course), which `scripts/selfcheck.ts` holds to `data/gnomes/series.json`
 (with the prices and caps: every count is written once). A
 later drop is one more call of any size, never new code. A series is
 checked whole and never changed. It is kept as one string read in place by
-bisection (as gnofly's table), not as structs. A name is 1 to 48 bytes of
-valid UTF-8: letters (a-z, A-Z, the accented Latin ones), digits, spaces
-and - ' . alone (`plainName`: a name with "](" would swap the
-portrait on gnoweb for an image from elsewhere, and a bidi override or
-bytes not UTF-8 would get in): the page escapes it as Markdown all the same, and
+bisection (as gnofly's table), not as structs. A name is 1 to 24 bytes of
+ASCII: letters (a-z, A-Z), digits, spaces and - ' . alone, a letter or
+digit among them (`plainName`: a name with "](" would swap the
+portrait on gnoweb for an image from elsewhere, and a bidi override, a
+look-alike letter of another script or bytes not UTF-8 would get in;
+decision 014): the page escapes it as Markdown all the same, and
 the JSON writes a byte that is not UTF-8 as U+FFFD (`p/gnogolf/jsonq`). The
-traits are the designer's encoding, version first, printable ASCII, opaque
-to the realm: the client reads them, the realm keeps and returns them. A token's id is its row's id, and its row is
+traits are the designer's encoding, version first: the client reads them,
+the realm keeps and returns them, and draws them (decision 014 has
+`AddSeries` take them in one form only). A token's id is its row's id, and its row is
 its record: no copy is made per token. Which ids were ever sold is a bitmap
 (a bit an id), so a burned gnome is never sold again.
 
@@ -134,8 +139,10 @@ its first page. Free:
 nothing may be sent; once per player and kind; ids from 1,000,001, above any
 catalogue's (64 series of 1,000). An earned gnome cannot be transferred or
 approved (the ledger extension vetoes it); it can be burned, and its kind
-minted again under a new id. Its own switch, `SetEarnedOpen(open)`, open at
-deploy, stops `MintEarned` for a fault in the proof without pausing the
+minted again under a new id. Its own switch, `SetEarnedOpen(open)`, closed at
+deploy (a cup counts as finished once each of its published slots has a
+best, so a half-published course would mint early: the owner opens it once
+the course is published), stops `MintEarned` for a fault in the proof without pausing the
 sale (`EarnedOpen`, `Collection`'s `earnedOpen`).
 `Proof(kind, player)` says, free, what a mint would find. Its traits are the designer's codec's for the kind, byte for
 byte (selfcheck.ts).
@@ -195,16 +202,18 @@ it leaves them and refuses to move an earned one.
 | what | bytes | deposit | golden |
 |---|---|---|---|
 | the deploy: the realm with the portrait's drawing (159,277 bytes of source, staged, no catalogue), and p/gnogolf/weblink (p/gnogolf/jsonq, added since, is of weblink's size and not measured) | 236,801 and 2,029 stored | 23.68 and 0.20 GNOT, the deployer (239M gas) | an `addpkg` on an in-process node (below) |
-| the genesis published as the catalogue lays it out, with its sale | 64,223 | 6.4 GNOT, the owner | `z_storage_genesis` |
-| a first buy (was 10,465 with enumerable and a traits copy) | 3,850 | 0.39 GNOT, the buyer | `z_storage_buy` less `z_storage_genesis` |
+| the genesis published as the catalogue lays it out, with its sale (with its uniqueness keys, decision 014) | 78,520 in `gno test`; about 86,000 for a later series of 720 rows on a chain (its 11.5 KB of keys among them) | 7.9 GNOT; 8.6 GNOT a later series, the owner | `z_storage_genesis`; a local v1.8.1 chain |
+| a wallet's first buy of one gnome (was 10,465 with enumerable and a traits copy) | 5,421 to 5,541 on a local v1.8.1 chain (4,776 to 6,351 seen in a sellout: a bptree leaf split now and then) | 0.48 to 0.64 GNOT, the buyer | gnokey's `STORAGE DELTA`; `z_storage_buy` less `z_storage_genesis` says less (3,552): a test store is not a chain's |
+| a later buy of one gnome | 2,500 to 2,750 | 0.25 to 0.28 GNOT | the same |
+| a buy of five, a wallet's first | 15,400 typical, 27,268 the most seen | 1.5 to 2.7 GNOT | the same |
 | an earned gnome | 3,555 | 0.36 GNOT, the player | `z_storage_earned` |
 
 | what | gas | measured by |
 |---|---|---|
-| a first buy | 7.3M | `z_storage_buy` less `z_storage_genesis` (`// Gas:` goldens), two files the same but the `Buy` (the 2.37M given before left a `Gnome` read and the buyer's set-up in one of them alone) |
+| a first buy | 7.3M in `gno test`; **28 to 36M on a v1.8.1 chain** (a buy of five, 57 to 70M; from 1 to 64 series, decision 014) | `z_storage_buy` less `z_storage_genesis` (`// Gas:` goldens), and a local chain's `GAS USED`; two files the same but the `Buy` (the 2.37M given before left a `Gnome` read and the buyer's set-up in one of them alone) |
 | the King's proof, the heaviest `MintEarned` reads (72 slots, both modes, the pars) | 44.3M | `z_proof_king` less `z_proof_seed` (`// Gas:` goldens) |
 | a collection read whole with `GnomesOf`: 1, 50, 205 gnomes | 4.2M, 129M, 546M (3 pages) | the `TestLockerGas*` pairs |
-| `TokenURI` of the heaviest portrait, gnome 199 (Figurehead Fen, an Epic: 7,610 bytes of data URI, the dearest of the Genesis to draw) | 74.1M; **about 81.2M on a chain** | `z_portrait_read` less `z_portrait_base`; and the 7.1M more a local chain from the onyx toolchain counts |
+| `TokenURI` of the heaviest portrait, gnome 199 (Figurehead Fen, an Epic: 7,610 bytes of data URI, the dearest of the Genesis to draw) | 74.3M; **about 81.4M on a chain** | `z_portrait_read` less `z_portrait_base`; and the 7.1M more a local chain from the onyx toolchain counts |
 
 The deploy's deposit is what a chain stores, not the source's size: the
 package and its preprocessed code, about one and a half times the staged
@@ -316,7 +325,7 @@ GRC721 surface (`TokenOfOwnerByIndex` from the locker's index, no
 | init | a deploy with no signer | refused off `dev` | `TestTheDeployerOwns` |
 | TransferFrom, Approve | a realm moves its caller's gnomes | the ledger's caller teller | `TestARealmCannotMoveItsCallersGnomes`, `TestTransfersGoThroughTheLedgersChecks` |
 | Equip | wearing another's gnome; a gnome sold on | owner checked on write and on read | `TestEquipWearsAGnomeTheCallerOwns`, `TestAGnomeSoldIsNoLongerWorn` |
-| AddSeries | a malformed row; a gap; growth without bound | checked whole; 64 series of 1,000 rows | `TestASeriesIsRefusedWhole`, `TestASeriesIsBounded` |
+| AddSeries | a malformed row; a gap; growth without bound | checked whole; 64 series of 720 rows (decision 014) | `TestASeriesIsRefusedWhole`, `TestASeriesIsBounded` |
 | OpenSale | a series opened twice, one not published, a window out of bounds | once a series, so as many sales as series (64) | `TestASaleIsCheckedWhole` |
 | reads | a query made unbounded | bounded pages and lists | `TestWornManyAnswersABoardPage`, `TestGnomesOfPagesAWallet`, `TestACollectionOf1_50And205ReadsInPages` |
 | Worn | a gnome shown that the player no longer owns; the best-first index left behind by a transfer or a burn | equipped only while owned; the holder's row moved by the ledger's hook and Burn | `TestEquipShowsAnotherGnomeToEveryone`, `TestAnEarnedGnomeIsWornLast` |

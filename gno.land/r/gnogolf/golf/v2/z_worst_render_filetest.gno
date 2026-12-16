@@ -125,7 +125,7 @@ func main(cur realm) {
 }
 
 // Gas:
-// 3855755239
+// 3913273293
 
 // Output:
 // zig-rev-2 true false

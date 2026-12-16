@@ -20,6 +20,24 @@ func winter(t *testing.T) {
 	urequire.NoError(t, addSeries("winter-2027", placeholderRows(721, [len(tiers)]int64{3})))
 }
 
+// No sale opens before the treasury is taken and the site set: until then a
+// sale would pay the deploying key, and a gnome sold would lack his page.
+func TestNoSaleBeforeTheTreasuryAndTheSite(cur realm, t *testing.T) {
+	setUp(0, cur, deployer)
+	urequire.NoError(t, addSeries(genesisName, placeholderGenesis()))
+	testing.SetRealm(asUser(deployer, nil))
+	urequire.AbortsContains(t, cur, "no sale before the treasury is taken", func() { OpenSale(cross(cur), genesisName, now(), 0) })
+	SetTreasury(cross(cur), vault)
+	urequire.AbortsContains(t, cur, "no sale before the treasury is taken", func() { OpenSale(cross(cur), genesisName, now(), 0) }, "offered, not taken")
+	testing.SetRealm(asUser(vault, nil))
+	AcceptTreasury(cross(cur))
+	testing.SetRealm(asUser(deployer, nil))
+	urequire.AbortsContains(t, cur, "no sale before the site is set", func() { OpenSale(cross(cur), genesisName, now(), 0) })
+	SetSiteURL(cross(cur), testSite)
+	OpenSale(cross(cur), genesisName, now(), 0)
+	uassert.Equal(t, 0, saleOf(genesisName))
+}
+
 func TestASaleOpensItsSeriesAtItsStart(cur realm, t *testing.T) {
 	noSale(t, cur)
 	winter(t)

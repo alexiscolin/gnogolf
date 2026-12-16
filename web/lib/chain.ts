@@ -44,7 +44,12 @@ export const storePath = (realm: string) => gamePath(realm) + "store";
 export const GNOMES_REALM = gamePath(REALM) + "gnomes";
 const HOLES_TTL = 10 * 60e3; // a hole registered meanwhile shows within ten minutes, or in a new tab
 
+/** Why a name is not taken when the registrar's price could not be read. */
+export const NAME_PRICE_UNREAD = "The name's price could not be read from the chain, so nothing was sent. Try again in a moment.";
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** Seconds before the n-th retry on its own (0: the first) of a start that failed: 10, 30, then every 5 minutes, for a chain or a realm that may be
+ *  away for days (a realm waiting for its approval). A player's Try again now starts over at 10. */
+export const retryIn = (n: number) => [10, 30][n] ?? 300;
 /** p, or a rejection once ms have gone by. */
 export function within<T>(p: Promise<T>, ms = 4000): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;
@@ -92,7 +97,8 @@ const VERSION = 1;
 let warned = false;
 /** The realm's own sentence in a VM panic log ("golf: …"), or null. */
 function refusal(log: string | undefined) {
-  const m = String(log || "").match(/panic: ([^\n]+)/) || String(log || "").match(/(golf: [^"\n]+)/);
+  // (a realm not live here, not deployed yet or parked until approved: the VM's InvalidPkgPathError says only its type, its log the path)
+  const m = String(log || "").match(/panic: ([^\n]+)/) || String(log || "").match(/(golf: [^"\n]+)/) || String(log || "").match(/ - (package not found: [^\s]+)/);
   return m ? m[1].replace(/\s+$/, "") : null;
 }
 
@@ -287,11 +293,11 @@ export function makeChain({ rpc = DEFAULT_RPC, web = DEFAULT_WEB }: { rpc?: stri
   const extrasRead = new Map<string, Promise<Extras>>();
   // HoleData by version id: a version's data never changes
   const dataRead = new Map<string, Promise<string>>();
-  // fn read once per ttl: the answer is kept, a failure is not
+  // fn read once per ttl, or again when asked fresh: the answer is kept, a failure is not
   const memo = <T>(fn: () => Promise<T>, ttl: number) => {
     let at = 0, p: Promise<T> | null = null;
-    return (): Promise<T> => {
-      if (!p || performance.now() - at > ttl) {
+    return (fresh = false): Promise<T> => {
+      if (fresh || !p || performance.now() - at > ttl) {
         at = performance.now();
         p = fn().catch((e: unknown) => ((p = null), Promise.reject(e instanceof Error ? e : new Error(String(e)))));
       }
@@ -347,7 +353,8 @@ export function makeChain({ rpc = DEFAULT_RPC, web = DEFAULT_WEB }: { rpc?: stri
     qjson,
     /** A read of another realm's string answer. */
     qstr,
-    /** The node's gas price, in ugnot per gas. */
+    /** The node's gas price, in ugnot per gas. It moves with the blocks' gas, and a fee under gas × the price of the block is refused:
+     *  kept a minute, and read fresh (true) for what a player pastes or after an "insufficient fee". */
     gasPrice: memo(async () => {
       const r = await abci("auth/gasprice");
       let j: { price?: unknown; gas?: unknown } = {};
@@ -357,7 +364,7 @@ export function makeChain({ rpc = DEFAULT_RPC, web = DEFAULT_WEB }: { rpc?: stri
       const p = Number(String(j.price).replace(/[^0-9.]/g, "")) / Number(j.gas);
       if (!Number.isFinite(p) || p <= 0) throw refused("The chain's gas price could not be read.");
       return p;
-    }, PARAMS_TTL),
+    }, 60e3),
     /** The ugnot an address holds: 0 for an account the chain has never seen, null when the node cannot say. */
     balance: async (addr: string): Promise<number | null> => {
       try {
@@ -368,6 +375,14 @@ export function makeChain({ rpc = DEFAULT_RPC, web = DEFAULT_WEB }: { rpc?: stri
       } catch {
         return null;
       }
+    },
+    /** A transaction's amino bytes run on the node, nothing kept (.app/simulate): its result's bytes (adena.ts simGas reads them). "down" when the node does not answer it. */
+    simulate: async (tx: Uint8Array) => {
+      const hex = [...tx].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const r = await rpcGet<{ error?: unknown; result?: { response?: { Value?: string } } }>(`/abci_query?path=%22.app/simulate%22&data=0x${hex}`, 20e3);
+      const v = r.result && r.result.response && r.result.response.Value;
+      if (r.error || !v) throw down(new Error("The node did not simulate the transaction."));
+      return Uint8Array.from(atob(v), (c) => c.charCodeAt(0));
     },
     /** The chain id the node reports. */
     chainId: async () => (await status()).node_info.network,
@@ -593,6 +608,15 @@ export function makeChain({ rpc = DEFAULT_RPC, web = DEFAULT_WEB }: { rpc?: stri
     /** A page of every course standing, by address. next is "" at the end. */
     players: (mode: string, after = "", limit = 100) => qeval(`Players(${s(m(mode))}, ${s(after)}, ${limit | 0})`, checks.players),
     nameReg,
+    /** The ugnot Register asks, exactly (the registrar's registerPrice, 0 today, which governance may change); 0 with no registrar.
+     *  Unread, it throws: Register refuses any other amount, and a refused transaction still costs its fee. Kept as the params are; read fresh (true) to sign. */
+    namePrice: memo(async () => {
+      const reg = await nameReg();
+      if (!reg) return 0;
+      const n = Number(((await vm(reg, "registerPrice").catch(() => "")).match(/^\((\d+) int64\)/) || [])[1]);
+      if (!Number.isSafeInteger(n)) throw new Error(NAME_PRICE_UNREAD);
+      return n;
+    }, PARAMS_TTL),
     /** Why a name cannot be taken here, "" if it can. */
     nameProblem: async (name: string) => {
       const reg = await nameReg();

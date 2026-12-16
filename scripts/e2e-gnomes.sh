@@ -12,7 +12,7 @@
 # Local only: the keys are made in WORK, and no other keybase or chain is
 # touched. It takes a few minutes: it waits out the player window (WINDOW
 # seconds of chain time), and up to six weather periods for an ace on
-# garden/3. Needs the onyx toolchain, jq and python3.
+# garden/3. Needs the toolchain, jq and python3.
 #
 # MCP=1 needs gnomcp (github.com/gnoverse/gno-mcp). It signs as test1 alone,
 # so the players still call with gnokey. A call over gnomcp's deposit cap (10
@@ -20,7 +20,8 @@
 # through gnokey, and its row says so.
 #
 # SEED=1 plays no scenario. It deploys, seeds what the shop's screens show
-# (the genesis on sale, its player window an hour; p1 and b1 with a record
+# (the treasury taken by treas and the site set, as no sale opens before; the
+# genesis on sale, its player window an hour; p1 and b1 with a record
 # and a few gnomes; p0 and b2 with their balance alone), leaves the chain
 # running and writes $WORK/seed.env: the addresses, the realms, the keybase
 # and its password, what was seeded. Stop it with kill $DEV_PID.
@@ -40,12 +41,11 @@
 #   SEED_WORLDS        publishes every course hole of those worlds ("garden island"; garden/3 alone by default)
 #   SEED_CLOSE         the genesis's closing date, that many days off (none: it sells until sold out)
 #   SEED_PUBLISHING=1  opens community publishing
-#   SEED_TREASURY=1    moves the treasury to the treas key
 #   MNEMONIC_<key>     a seed phrase the caller made for that key (try-local.sh's p0 and p1), never written to disk
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
+toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
 GNOKEY=${GNOKEY:-$toolchain/gnokey}
 GNODEV=${GNODEV:-$toolchain/gnodev}
 GNOMCP=${GNOMCP:-$HOME/.local/src/gno-mcp/bin/gnomcp}
@@ -361,6 +361,10 @@ if [ "${SEED:-}" = 1 ]; then
 		CLOSE=$(($(chaintime) + days * 86400))
 		ok "seed: close in $days days" "set" test1 "$GN" SetCloseAt "$CLOSE"; must
 	fi
+	ok "seed: the site" "set" test1 "$GN" SetSiteURL "https://gnogolf.xyz/"; must
+	ok "seed: the treasury offered to treas" "offered" test1 "$GN" SetTreasury "$TREAS"; must
+	ok "seed: treas accepts it" "accepted" treas "$GN" AcceptTreasury; must
+	is "seed: Treasury()" "gnomes.Treasury()" "$TREAS" "$(qg 'Treasury()')"; must
 	ok "seed: open the sale" "open" test1 "$GN" SetMintOpen true; must
 	# the records first (finding a holing shot may wait out a period), so
 	# that the player window starts when the rest is quick
@@ -387,13 +391,10 @@ if [ "${SEED:-}" = 1 ]; then
 			GASW=2000000000 ok "seed: publish $slot" "published" test1 "$GOLF" Publish "$slot" "$hex" e2e; must
 		done < <(awk -v w="$w" 'index($1, w "/") == 1 && $1 != "garden/3" {print $1, $4}' "$root/data/holes.txt")
 	done
+	# closed at deploy: opened once the course is published, as a deploy does
+	ok "seed: earned gnomes open (the course published)" "open" test1 "$GN" SetEarnedOpen true; must
 	if [ "${SEED_PUBLISHING:-}" = 1 ]; then
 		ok "seed: community publishing open" "open" test1 "$GOLF" SetPublishing true; must
-	fi
-	if [ "${SEED_TREASURY:-}" = 1 ]; then
-		ok "seed: the treasury offered to treas" "offered" test1 "$GN" SetTreasury "$TREAS"; must
-		ok "seed: treas accepts it" "accepted" treas "$GN" AcceptTreasury; must
-		is "seed: Treasury()" "gnomes.Treasury()" "$TREAS" "$(qg 'Treasury()')"; must
 	fi
 	ENV=$WORK/seed.env
 	{
@@ -433,12 +434,50 @@ is "catalogue: Collection series" "Collection().series[0]" "genesis 1 720 0" "$(
 no "catalogue: once" "already published" test1 "$GN" AddSeries genesis "$(cat "$ROWS")"
 # a name is letters, digits, spaces and - ' . (refused here: a link over the
 # portrait, a bidi override)
-no "catalogue: a name with a link" "a name is 1 to 48 bytes of letters" test1 "$GN" AddSeries drop2 "721|common|x](https://e.vil/p) ![t](https://e.vil/t.png|01"
-no "catalogue: a name with a bidi override" "a name is 1 to 48 bytes of letters" test1 "$GN" AddSeries drop2 "$(printf '721|common|Pip \342\200\256gnp.evil|01')"
+no "catalogue: a name with a link" "a name is at most 24 of a-z" test1 "$GN" AddSeries drop2 "721|common|x](https://e.vil/p) ![t](https://e.vil/t.png|01"
+no "catalogue: a name with a bidi override" "a name is at most 24 of a-z" test1 "$GN" AddSeries drop2 "$(printf '721|common|Pip \342\200\256gnp.evil|01')"
+# near copies of the Legendary #104 (decision 014): its traits and a byte the portrait ignores, its name and a dot
+r104=$(sed -n 104p "$ROWS")
+no "catalogue: #104's traits and a byte more" "traits are format 1's 58 lowercase hex digits" test1 "$GN" AddSeries drop2 "721|legendary|Pip Copy|$(echo "$r104" | cut -d'|' -f4)00"
+no "catalogue: #104's name and a dot" "is gnome 104's: every gnome is one of a kind" test1 "$GN" AddSeries drop2 "721|legendary|$(echo "$r104" | cut -d'|' -f3).|0101040000000000ff00ffff00ff00000000ff00ff00ff00ff00ff00ff"
+# its twins (decision 014): a colour his look does not read, in place of his own
+t104=$(echo "$r104" | cut -d'|' -f4)
+for f in 8:00:brim 13:07:pattern 22:0c:material 28:03:prop; do
+	IFS=: read -r at v what <<<"$f"
+	no "catalogue: #104's look, a $what colour it does not draw" "look is gnome 104's" test1 "$GN" AddSeries drop2 "721|legendary|Pip Copy|${t104:0:$((2 * at))}$v${t104:$((2 * at + 2))}"
+done
+# look-alike names: I l 1 one letter, O 0 another; ASCII alone; a letter or a digit
+no "catalogue: The MiIler" "name The MiIler is gnome 104's" test1 "$GN" AddSeries drop2 "721|legendary|The MiIler|0101040000000305ff00ffff00ff00000000ff00ff00ff00ff00ff00ff"
+no "catalogue: The Gn0me Klng" "an earned gnome's" test1 "$GN" AddSeries drop2 "721|common|The Gn0me Klng|0101010000000305ff00ffff00ff00000000ff00ff00ff00ff00ff00ff"
+no "catalogue: an accent" "a name is at most 24 of a-z" test1 "$GN" AddSeries drop2 "$(printf '721|legendary|Th\303\251 Miller|0101040000000305ff00ffff00ff00000000ff00ff00ff00ff00ff00ff')"
+no "catalogue: a lone space" "a name is at most 24 of a-z" test1 "$GN" AddSeries drop2 "721|common| |0101010000000305ff00ffff00ff00000000ff00ff00ff00ff00ff00ff"
 is "catalogue: Gnome(104)" "Gnome(\"104\").tier,name" "legendary The Miller" "$(qg 'Gnome("104")' | jf 'd["tier"] + " " + d["name"]')"
 
-# the sale opens
 REALM_ADDR=$(py realm "$GN")
+# no sale before the treasury is taken (else it would pay the deploying
+# key) and the site set
+NOW=$(chaintime)
+no "ready: no sale before the treasury" "no sale before the treasury is taken" test1 "$GN" OpenSale genesis "$NOW" 0
+no "treasury: owner only" "only the owner" p0 "$GN" SetTreasury "$TREAS"
+no "treasury: not the realm" "not the realm's own address" test1 "$GN" SetTreasury "$REALM_ADDR"
+ok "treasury: offered to treas" "offered" test1 "$GN" SetTreasury "$TREAS"
+is "treasury: pending" "PendingTreasury(), Treasury()" "$TREAS $OWNER" "$(qg 'PendingTreasury()') $(qg 'Treasury()')"
+no "ready: no sale before it is taken" "no sale before the treasury is taken" test1 "$GN" OpenSale genesis "$NOW" 0
+no "treasury: only the offered takes it" "no treasury is offered to you" p0 "$GN" AcceptTreasury
+norun "treasury: not through a run script" "no treasury is offered to you" treas 'AcceptTreasury(cross(cur))'
+ok "treasury: treas accepts" "taken" treas "$GN" AcceptTreasury
+is "treasury: moved" "Treasury(), PendingTreasury()" "$TREAS " "$(qg 'Treasury()') $(qg 'PendingTreasury()')"
+no "ready: no sale before the site" "no sale before the site is set" test1 "$GN" OpenSale genesis "$NOW" 0
+# the site link
+no "site: owner only" "only the owner" p0 "$GN" SetSiteURL "https://gnogolf.xyz/"
+no "site: https only" "a site link is https://" test1 "$GN" SetSiteURL "http://gnogolf.xyz/"
+no "site: ends with /" "a site link is https://" test1 "$GN" SetSiteURL "https://gnogolf.xyz"
+no "site: no query" "a site link is https://" test1 "$GN" SetSiteURL "https://gnogolf.xyz/?a=1"
+ok "site: set" "set" test1 "$GN" SetSiteURL "https://gnogolf.xyz/"
+is "site: SiteURL()" "SiteURL()" "https://gnogolf.xyz/" "$(qg 'SiteURL()')"
+
+
+# the sale opens
 SEND=36000000ugnot no "sale: closed at deploy" "the sale is closed" p0 "$GN" Buy 1
 NOW=$(chaintime)
 ok "sale: open, no closing date set (it is optional)" "open" test1 "$GN" SetMintOpen true
@@ -499,9 +538,9 @@ SEND=36000000ugnot no "buy: not an id" "not a gnome id" p1 "$GN" Buy 05
 SEND=216000000ugnot no "buy: at most 5 ids" "name 1 to 5 gnomes" p1 "$GN" Buy 1,2,3,4,5,6
 SEND=72000000ugnot no "buy: an id twice" "is named twice" p1 "$GN" Buy 5,5
 SEND=36000000ugnot norun "buy: not through a run script" "call this directly" p1 'Buy(cross(cur), "5")'
-t_before=$(bal "$OWNER")
+t_before=$(bal "$TREAS")
 SEND=36000000ugnot ok "buy: p1 buys Common 5 at its price" "sold" p1 "$GN" Buy 5
-is "buy: treasury up by the price" "balance(treasury) after - before" "36000000" "$(($(bal "$OWNER") - t_before))"
+is "buy: treasury up by the price" "balance(treasury) after - before" "36000000" "$(($(bal "$TREAS") - t_before))"
 is "buy: the realm keeps nothing" "balance(realm)" "0" "$(bal "$REALM_ADDR")"
 is "buy: OwnerOf(5)" "OwnerOf(\"5\")" "$P1" "$(qg 'OwnerOf("5")')"
 SEND=36000000ugnot no "buy: sold once" "already sold" p1 "$GN" Buy 5
@@ -516,9 +555,9 @@ SEND=336000000ugnot no "caps: no second Epic in the window" "the player window t
 # first buyer, one a wallet
 is "legendary: its price" "Gnome(\"104\").price" "1296000000" "$(qg 'Gnome("104")' | jf 'd["price"]')"
 SEND=1295999999ugnot no "legendary: underpaid" "wrong payment, send exactly 1296000000ugnot" p1 "$GN" Buy 104
-t_before=$(bal "$OWNER")
+t_before=$(bal "$TREAS")
 SEND=1296000000ugnot ok "legendary: p1 buys #104 at its price" "sold" p1 "$GN" Buy 104
-is "legendary: treasury up by the price" "balance(treasury) after - before" "1296000000" "$(($(bal "$OWNER") - t_before))"
+is "legendary: treasury up by the price" "balance(treasury) after - before" "1296000000" "$(($(bal "$TREAS") - t_before))"
 is "legendary: the realm keeps nothing" "balance(realm)" "0" "$(bal "$REALM_ADDR")"
 is "legendary: OwnerOf(104)" "OwnerOf(\"104\")" "$P1" "$(qg 'OwnerOf("104")')"
 SEND=1296000000ugnot no "legendary: a second buyer refused" "this gnome is already sold" b1 "$GN" Buy 104
@@ -540,7 +579,7 @@ no "price: owner only" "only the owner" p0 "$GN" SetPrice common 40000000
 no "price: bounds" "a price is between" test1 "$GN" SetPrice common 999999
 ok "price: Common 40 GNOT for the sales yet to open" "set" test1 "$GN" SetPrice common 40000000
 is "price: a sale keeps its prices" "Gnome(\"8\").price" "36000000" "$(qg 'Gnome("8")' | jf 'd["price"]')"
-ok "price: a later series, drop2 (#721)" "published" test1 "$GN" AddSeries drop2 "721|common|Pip Frost|01"
+ok "price: a later series, drop2 (#721)" "published" test1 "$GN" AddSeries drop2 "721|common|Pip Frost|0101010000000000ff00ffff00ff00000000ff00ff00ff00ff00ff00ff"
 is "price: on no sale, the next sale's price" "Gnome(\"721\").price" "40000000" "$(qg 'Gnome("721")' | jf 'd["price"]')"
 ok "price: drop2's sale, no window" "opened" test1 "$GN" OpenSale drop2 "$(chaintime)" 0
 is "price: its sale at the new price" "Collection().series[1].sale.prices[0]" "40000000" "$(qg 'Collection()' | jf 'd["series"][1]["sale"]["prices"][0]')"
@@ -571,23 +610,22 @@ is "locker: GnomesOf(p1, 0) best first" "GnomesOf(p1,0) ids" "104,94,73,74,5,7" 
 is "locker: past the end" "GnomesOf(p1,99) rows,next" "0 -1" "$(qg "GnomesOf(\"$P1\",99)" | jf 'str(len(d["rows"])) + " " + str(d["next"])')"
 is "locker: TokenOfOwnerByIndex(p0, 9)" "TokenOfOwnerByIndex(p0,9)" "${10}" "$(qg "TokenOfOwnerByIndex(\"$P0\",9)")"
 
-# treasury
-no "treasury: owner only" "only the owner" p0 "$GN" SetTreasury "$TREAS"
-no "treasury: not the realm" "not the realm's own address" test1 "$GN" SetTreasury "$REALM_ADDR"
-ok "treasury: offered to treas" "offered" test1 "$GN" SetTreasury "$TREAS"
-is "treasury: pending" "PendingTreasury(), Treasury()" "$TREAS $OWNER" "$(qg 'PendingTreasury()') $(qg 'Treasury()')"
+# the treasury moved on, to b1: until b1 takes it, sales pay the treasury in
+# place
+ok "treasury: offered to b1" "offered" test1 "$GN" SetTreasury "$B1"
+is "treasury: pending" "PendingTreasury(), Treasury()" "$B1 $TREAS" "$(qg 'PendingTreasury()') $(qg 'Treasury()')"
 rare=$(awk -F'|' '$1>=105 && $1<=207 && $2=="rare"{print $1; exit}' "$ROWS")
-t_before=$(bal "$OWNER")
-SEND=72000000ugnot ok "treasury: a buy while only offered" "sold" p0 "$GN" Buy "$rare"
-is "treasury: still paid to the old one" "balance(test1) after - before" "72000000" "$(($(bal "$OWNER") - t_before))"
-no "treasury: only the offered takes it" "no treasury is offered to you" p0 "$GN" AcceptTreasury
-norun "treasury: not through a run script" "no treasury is offered to you" treas 'AcceptTreasury(cross(cur))'
-ok "treasury: treas accepts" "taken" treas "$GN" AcceptTreasury
-is "treasury: moved" "Treasury(), PendingTreasury()" "$TREAS " "$(qg 'Treasury()') $(qg 'PendingTreasury()')"
-is "treasury: royalty follows" "RoyaltyInfo(\"5\", 1000000)" "$TREAS 50000" "$(qraw 'RoyaltyInfo("5",1000000)' | sed 's/^data: //' | head -2 | tr -d '()"' | awk '{print $1}' | paste -sd' ' -)"
 t_before=$(bal "$TREAS")
+SEND=72000000ugnot ok "treasury: a buy while only offered" "sold" p0 "$GN" Buy "$rare"
+is "treasury: still paid to treas" "balance(treas) after - before" "72000000" "$(($(bal "$TREAS") - t_before))"
+no "treasury: only the offered takes it" "no treasury is offered to you" p0 "$GN" AcceptTreasury
+norun "treasury: not through a run script" "no treasury is offered to you" b1 'AcceptTreasury(cross(cur))'
+ok "treasury: b1 accepts" "taken" b1 "$GN" AcceptTreasury
+is "treasury: moved" "Treasury(), PendingTreasury()" "$B1 " "$(qg 'Treasury()') $(qg 'PendingTreasury()')"
+is "treasury: royalty follows" "RoyaltyInfo(\"5\", 1000000)" "$B1 50000" "$(qraw 'RoyaltyInfo("5",1000000)' | sed 's/^data: //' | head -2 | tr -d '()"' | awk '{print $1}' | paste -sd' ' -)"
+t_before=$(bal "$B1")
 SEND=36000000ugnot ok "treasury: a buy pays the new treasury" "sold" b2 "$GN" Buy "${11}"
-is "treasury: up by the price" "balance(treas) after - before" "36000000" "$(($(bal "$TREAS") - t_before))"
+is "treasury: up by the price" "balance(b1) after - before" "36000000" "$(($(bal "$B1") - t_before))"
 is "treasury: the owner unchanged" "Owner()" "$OWNER" "$(qg 'Owner()')"
 
 # a coin sent to the realm's address stays there until swept to the treasury
@@ -598,19 +636,10 @@ if echo "$PASS" | "$GNOKEY" maketx send -home "$KH" -to "$REALM_ADDR" -send 1ugn
 	row "sweep: a stray coin" "p0: gnokey maketx send 1ugnot to the realm" "sent" "sent" 0
 else row "sweep: a stray coin" "p0: gnokey maketx send 1ugnot to the realm" "sent" "refused" 1; fi
 is "sweep: the realm holds it" "balance(realm)" "1" "$(bal "$REALM_ADDR")"
-no "sweep: owner only" "only the owner" p0 "$GN" Sweep
-t_before=$(bal "$TREAS")
-ok "sweep: to the treasury" "swept" test1 "$GN" Sweep
-is "sweep: the treasury has it" "balance(treas) after - before, balance(realm)" "1 0" "$(($(bal "$TREAS") - t_before)) $(bal "$REALM_ADDR")"
-
-# the site link
-no "site: owner only" "only the owner" p0 "$GN" SetSiteURL "https://gnogolf.xyz/"
-no "site: https only" "a site link is https://" test1 "$GN" SetSiteURL "http://gnogolf.xyz/"
-no "site: ends with /" "a site link is https://" test1 "$GN" SetSiteURL "https://gnogolf.xyz"
-no "site: no query" "a site link is https://" test1 "$GN" SetSiteURL "https://gnogolf.xyz/?a=1"
-is "metadata: no external_url before the site" "TokenMetadata(\"5\") has external_url" "False" "$(qg 'TokenMetadata("5")' | jf '"external_url" in d' 2>/dev/null || echo error)"
-ok "site: set" "set" test1 "$GN" SetSiteURL "https://gnogolf.xyz/"
-is "site: SiteURL()" "SiteURL()" "https://gnogolf.xyz/" "$(qg 'SiteURL()')"
+no "sweep: owner only" "only the owner" p0 "$GN" Sweep ugnot
+t_before=$(bal "$B1")
+ok "sweep: to the treasury" "swept" test1 "$GN" Sweep ugnot
+is "sweep: the treasury has it" "balance(b1) after - before, balance(realm)" "1 0" "$(($(bal "$B1") - t_before)) $(bal "$REALM_ADDR")"
 
 # token reads, page
 md=$(qg 'TokenMetadata("5")')
@@ -645,18 +674,22 @@ within "portrait: TokenURI gas, a Rare (#73)" "MsgRun TokenURI(\"73\") - MsgRun 
 within "portrait: TokenURI gas, an Epic (#94)" "MsgRun TokenURI(\"94\") - MsgRun OwnerOf" "$URIMAX" "$(urigas 94)"
 within "portrait: TokenURI gas, a Legendary (#104)" "MsgRun TokenURI(\"104\") - MsgRun OwnerOf" "$URIMAX" "$(urigas 104)"
 
-# earned gnomes
+# earned gnomes: their own switch, apart from the sale's, closed at deploy
+# (a cup counts as finished once its published slots are: a half-published
+# course would mint early), opened once the course is published
+is "earned: closed at deploy" "EarnedOpen() MintOpen()" "false true" "$(qg 'EarnedOpen()') $(qg 'MintOpen()')"
+is "earned: Collection().earnedOpen" "Collection().earnedOpen" "False" "$(qg 'Collection()' | jf 'd["earnedOpen"]')"
+no "earned: none before the owner opens them" "earned gnomes are paused" p1 "$GN" MintEarned wizard
+no "earned: the switch, owner only" "only the owner" p0 "$GN" SetEarnedOpen true
+ok "earned: the switch on" "open" test1 "$GN" SetEarnedOpen true
+ok "earned: the switch off" "paused" test1 "$GN" SetEarnedOpen false
+no "earned: none while it is off" "earned gnomes are paused" p1 "$GN" MintEarned wizard
+ok "earned: the switch on again" "open" test1 "$GN" SetEarnedOpen true
+is "earned: EarnedOpen()" "EarnedOpen()" "true" "$(qg 'EarnedOpen()')"
 SEND=1ugnot no "earned: free" "an earned gnome is free" p1 "$GN" MintEarned wizard
 no "earned: a kind" "no such earned gnome" p1 "$GN" MintEarned dragon
 no "earned: not proven (Island Cup unpublished)" "not proven: pirate" p1 "$GN" MintEarned pirate
 no "earned: not proven without a record" "not proven: wizard" p0 "$GN" MintEarned wizard
-# their own switch, apart from the sale's: open at deploy
-no "earned: the switch, owner only" "only the owner" p0 "$GN" SetEarnedOpen false
-ok "earned: the switch off" "paused" test1 "$GN" SetEarnedOpen false
-is "earned: EarnedOpen(), MintOpen()" "EarnedOpen() MintOpen()" "false true" "$(qg 'EarnedOpen()') $(qg 'MintOpen()')"
-is "earned: Collection().earnedOpen" "Collection().earnedOpen" "False" "$(qg 'Collection()' | jf 'd["earnedOpen"]')"
-no "earned: none while it is off" "earned gnomes are paused" p1 "$GN" MintEarned wizard
-ok "earned: the switch on" "open" test1 "$GN" SetEarnedOpen true
 norun "earned: not through a run script" "call this directly" p1 'MintEarned(cross(cur), "wizard")'
 ok "earned: p1 finished the Garden Cup (wizard)" "minted 1000001" p1 "$GN" MintEarned wizard
 is "earned: OwnerOf(1000001)" "OwnerOf(\"1000001\")" "$P1" "$(qg 'OwnerOf("1000001")')"
@@ -690,7 +723,7 @@ SEND=40000000ugnot ok "close: a later series sells on" "sold" b2 "$GN" Buy 721
 no "owner: only the offered accepts" "no transfer of the collection is offered to you" p0 "$GN" Accept
 ok "owner: Transfer offers" "offered" test1 "$GN" Transfer "$P0"
 ok "owner: p0 accepts" "taken" p0 "$GN" Accept
-is "owner: moved, the treasury stays" "Owner() Treasury()" "$P0 $TREAS" "$(qg 'Owner()') $(qg 'Treasury()')"
+is "owner: moved, the treasury stays" "Owner() Treasury()" "$P0 $B1" "$(qg 'Owner()') $(qg 'Treasury()')"
 no "owner: the old owner no more" "only the owner" test1 "$GN" SetMintOpen false
 
 {

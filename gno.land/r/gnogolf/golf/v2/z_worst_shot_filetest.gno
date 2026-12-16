@@ -14,13 +14,14 @@ import (
 // The heaviest shots GG1 lets anyone publish, as far as the probes found. Each
 // probe is a 96×96 board at the format's limits, published, then played with
 // one Launch in the weather its slug gets at this test's period: a2 clear; a0,
-// a14, a23 and a24 rainy in the garden; a31 and a60 stormy on the island.
+// a14, a23, a24 and posts0 rainy in the garden; a31, a60 and postsi3 stormy
+// on the island.
 // docs/golf.md lists the probes and the gas each Launch measured end to end:
 // all under 1.6e9, and the 2e9 Adena simulates.
 //
 // A hole's dearest weather is bounded at publish (worstGas), so all but a60,
-// a31 and posts are refused there, as the output says. The heaviest a published
-// hole can do is what those three do.
+// a31 and the posts (garden and island) are refused there, as the output says.
+// The heaviest a published hole can do is what those four do.
 
 type spec struct {
 	slug, world, walls string
@@ -42,7 +43,8 @@ var probes = []spec{
 	{slug: "a24", walls: "box", hill: true, tunnels: 15, zig: 8},
 	{slug: "endcap", walls: "endcap", tee: physics.V(41, 40.8), angle: 225, power: 1},
 	{slug: "face", walls: "face", tee: physics.V(40.1, 41.6), angle: 270, power: 1},
-	{slug: "posts", walls: "posts", tee: physics.V(41.6, 40.1), angle: 180, power: 1},
+	{slug: "posts0", walls: "posts", tee: physics.V(41.1, 40.1), angle: 180, power: 1},
+	{slug: "postsi3", world: "island", walls: "posts", tee: physics.V(41.1, 40.1), angle: 180, power: 1},
 	{slug: "corner", walls: "corner", tee: physics.V(5, 5), angle: 30},
 	{slug: "cage", walls: "cage", zig: 8, rects: 23},
 }
@@ -87,7 +89,7 @@ func probe(s spec) *course.Simple {
 		}
 		zones = append(zones, physics.Zone{Kind: physics.Slope, Min: physics.V(0, 0), Max: physics.V(96, 96), Vec: v, Skin: "slope"})
 	case "posts":
-		radius = 1
+		// the ball, of the one radius a hole may have, beside them
 		walls = build.Box(physics.V(34, 34), physics.V(46, 46))
 		for i := 0; i < course.MaxPosts; i++ {
 			posts = append(posts, physics.Post{Circle: physics.Circle{C: physics.V(40, 40), R: 0.5}})
@@ -203,6 +205,7 @@ func main(cur realm) {
 // a24 golf: in its dearest weather, a commit on this hole would leave too little room for a shot
 // endcap golf: in its dearest weather, a commit on this hole would leave too little room for a shot
 // face golf: in its dearest weather, a commit on this hole would leave too little room for a shot
-// g19ea2wqvcgqxwgg7lg270ut8cvcmy70fr5lup0m/posts/v1
+// g19ea2wqvcgqxwgg7lg270ut8cvcmy70fr5lup0m/posts0/v1
+// g19ea2wqvcgqxwgg7lg270ut8cvcmy70fr5lup0m/postsi3/v1
 // corner golf: in its dearest weather, a commit on this hole would leave too little room for a shot
 // cage golf: in its dearest weather, a commit on this hole would leave too little room for a shot

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"chain"
 	"math"
 	"strconv"
 	"strings"
@@ -245,4 +246,34 @@ func TestRenderSaysTheRulesAndWhatIsProposed(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewCodeRealm(next))
 	Ready(cross(cur))
 	uassert.True(t, strings.Contains(Render(""), "New rules proposed:** ["+next+"]"))
+}
+
+// store takes no payment: coins sent straight to it with an owner's call, or
+// with Accept, are refused, never kept.
+func TestCoinsAreRefused(cur realm, t *testing.T) {
+	fresh()
+	coins := chain.NewCoins(chain.NewCoin("ugnot", 5000000))
+	defer testing.SetOriginSend(nil)
+	for name, call := range map[string]func(){
+		"Transfer": func() { Transfer(cross(cur), heir) },
+		"Propose":  func() { Propose(cross(cur), next) },
+		"Cancel":   func() { Cancel(cross(cur)) },
+		"Pause":    func() { Pause(cross(cur)) },
+		"Resume":   func() { Resume(cross(cur)) },
+		"Renounce": func() { Renounce(cross(cur)) },
+	} {
+		testing.SetRealm(testing.NewUserRealm(boss))
+		testing.SetOriginSend(coins)
+		urequire.AbortsContains(t, cur, "store takes no coins", call, name)
+	}
+	testing.SetRealm(testing.NewUserRealm(boss))
+	testing.SetOriginSend(nil)
+	Transfer(cross(cur), heir)
+	testing.SetRealm(testing.NewUserRealm(heir))
+	testing.SetOriginSend(coins)
+	urequire.AbortsContains(t, cur, "store takes no coins", func() { Accept(cross(cur)) })
+	testing.SetRealm(testing.NewUserRealm(heir))
+	testing.SetOriginSend(nil)
+	Accept(cross(cur))
+	uassert.Equal(t, heir, Owner())
 }

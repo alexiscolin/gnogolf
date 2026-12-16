@@ -1,6 +1,6 @@
 "use client";
 
-// A tip in GNOT to the golf realm's owner, read from the chain. Not on mainnet while ugnot is transfer-locked there.
+// A tip in GNOT to the golf realm's owner, read from the chain.
 import { useEffect, useState } from "react";
 import { hasAdena, resultOf, sendTip, gnokeyTip, TIPS, type SendError } from "@/lib/adena";
 import { isTouch } from "@/lib/device";
@@ -28,10 +28,8 @@ export default function Tip({ chain, me, chainId, price, onConnect, bare = false
     void readOwner(chain).then((o) => live && setOwner(o), () => live && setOwner("")); // "": the owner could not be read
     return () => void (live = false);
   }, [chain]);
-  if (networkOf(chain.rpc) === "mainnet")
-    return <section>{!bare && <h3 className="about__h">Support the game</h3>}<p>Tips open once GNOT can be sent on mainnet: until then the chain refuses a plain send.</p></section>;
   if (!owner || owner === me) return bare ? <p>{owner ? "You made the game: nothing to tip yourself." : owner === "" ? "No one to tip on this chain: its owner could not be read." : "Reading the chain…"}</p> : null;
-  const unit = "test GNOT"; // mainnet returned above
+  const unit = networkOf(chain.rpc) === "mainnet" ? "GNOT" : "test GNOT";
   // a phone without Adena: it is a desktop browser extension
   const adena = hasAdena(), away = !me && isTouch() && !adena;
   const thanks = `Thank you! ${gnot} ${unit} sent to ${shortAddr(owner)}.`;

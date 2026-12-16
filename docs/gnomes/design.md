@@ -530,8 +530,9 @@ lines joined by a newline and none after the last:
 `epic`, `legendary`), the name as in the catalogue, the traits (section 6).
 Before writing, `checkRows` (`web/lib/gnomes/rows.ts`) holds every row to
 what the realm accepts and to what it does not check on chain: ids
-following on from the series' first with no gap; a name of 1 to 48 bytes and
-traits of 1 to 256, no control character and no `|`; traits that decode;
+following on from the series' first with no gap; a name of 1 to 24 bytes of
+ASCII letters, digits, spaces and - ' . (a letter or digit among them) and
+traits in their one form; traits that decode;
 **the row's tier equal to the tier byte of its traits**. `--check` (in
 `scripts/check.sh`) fails if a file is not what the catalogue makes, and a
 test decodes every row back to the catalogue's traits, id for id.

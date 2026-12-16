@@ -2,17 +2,17 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import type { Snapshot } from "@/lib/engine";
-import { isAddress, wait, shortAddr, nameHint, nameRefusal, type Chain } from "@/lib/chain";
+import { BYTE_PRICE, isAddress, wait, shortAddr, nameHint, nameRefusal, type Chain } from "@/lib/chain";
 import type { Bests, HoleRow, Mode, StandingRow, StrokesRow } from "@/lib/types";
 import { keptRead, levelFrom, levelPick, skyWord, surpriseOf } from "@/lib/duel";
 import { ISSUES, SHARE_TAGS, siteURL } from "@/lib/site";
-import { readFlags, stale, hidden, whyHidden, screen, type Flag, type Flags } from "@/lib/flags";
+import { flagsReader, hidden, whyHidden, screen, type Flag, type Flags } from "@/lib/flags";
 import { skyOf } from "@/lib/sky";
 import { holePicks, coursePicks, tagWord, HARD_SKIES, type Pick } from "@/lib/featured";
 import { sound } from "@/lib/feel";
 import { loadFriends, saveFriends, addFriend, nameFriends } from "@/lib/friends";
 import { registerName, claimRounds, gnokeyName, gnokeyClaim, type SendError } from "@/lib/adena";
-import { GnokeyTx } from "@/components/Gnokey";
+import { GnokeyTx, useKeyAddress, useSimGas } from "@/components/Gnokey";
 import { failure, track, trackError } from "@/lib/analytics";
 import { Button, Frame, InfoTip, Segmented, Sheet, VsPar } from "@/components/ui";
 import Share from "@/components/Share";
@@ -98,19 +98,12 @@ const Ghosts = ({ free }: { free?: string }) => (
 const FREE = "Yours to take";
 
 // The bot check's list (lib/flags.ts), read once a visit when a board opens, from
-// the site's own root (a hole's page is /h/<slot>/). Missing or broken: nobody is hidden,
-// and it is read again next time; stale: said once, to whoever watches.
-let flagsOnce: Promise<ReturnType<typeof readFlags>> | null = null;
+// the site's own root (a hole's page is /h/<slot>/). None for this chain: nobody is hidden,
+// for the visit. Broken: nobody is hidden, and it is read again next time; stale or broken:
+// said once, to whoever watches.
+const flagsOf = flagsReader((url) => fetch(url, { cache: "no-cache" }), (hours) => track("flags_stale", { hours }));
 /** A board's rows as it shows them: flagged players left out, the rest placed from 1. */
 const placed = <R extends { player: string }>(rows: readonly R[], flags: Flags) => screen(rows, flags, false).rows.map((r, i) => ({ ...r, at: i + 1 }));
-const flagsOf = (chain: Chain) =>
-  (flagsOnce ||= Promise.all([fetch("/flags.json", { cache: "no-cache" }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))), chain.chainId()])
-    .then(([text, id]) => {
-      const f = readFlags(text, id);
-      if (stale(f.hours)) track("flags_stale", { hours: Number.isFinite(f.hours) ? Math.round(f.hours) : -1 });
-      return f;
-    })
-    .catch(() => ((flagsOnce = null), track("flags_stale", { hours: -1 }), readFlags("", ""))));
 function useFlags(chain: Chain | null | undefined) {
   const [f, setF] = useState<Flags | null>(null);
   useEffect(() => {
@@ -805,6 +798,18 @@ export function useNameCheck(chain: Chain | null, stem: string, via: "save" | "f
 }
 export type NameCheck = ReturnType<typeof useNameCheck>;
 
+/** The bests golf's Claim would seat for player: its course standings' holes in both modes; null while not read (adena.ts claimGas). */
+function useBests(chain: Chain, player: string | null | undefined) {
+  const [n, setN] = useState<{ player: string; n: number } | null>(null);
+  useEffect(() => {
+    if (!player) return;
+    let live = true;
+    void Promise.all([chain.rank("assisted", player), chain.rank("pro", player)]).then(([a, p]) => live && setN({ player, n: a.holes + p.holes }), () => {});
+    return () => void (live = false);
+  }, [chain, player]);
+  return n && n.player === player ? n.n : null;
+}
+
 /**
  * Taking a gno.land name. On its own: typed, then "Get this name" signs it,
  * or gnokey does (a paste, under the form; the only way with no account
@@ -822,9 +827,17 @@ export function NameForm({ chain, account, chainId, price, lead, onNamed, typed,
   const [done, setDone] = useState("");
   // the registrar, as registerName's: the link under the form, and gnokey's paste
   const [reg, setReg] = useState("");
+  const [pay, setPay] = useState<number | null>(null); // what Register asks, in ugnot; null: not read (Register refuses any other amount)
+  // the bests Claim seats, the fee sized on them: the account's, or gnokey's key's once its address is given
+  const [keyAddr, addrField] = useKeyAddress("so the paste also ranks the rounds you saved before (golf's Claim), its fee sized on them. Without it, the paste takes the name alone.");
+  const bests = useBests(chain, account || keyAddr);
+  // gnokey's Claim asks what Register and Claim use simulated in one transaction (adena.ts gnokeyName), else claimGas(bests)
+  const free = !!reg && pay != null && !!stem && !hint && why === "";
+  const used = useSimGas(chain, typed ? null : account || keyAddr, free ? [[reg, "Register", [name], pay], [chain.realm, "Claim", []]] : null);
   useEffect(() => {
     let live = true;
     void chain.nameReg().then((r) => live && setReg(r), () => {});
+    void chain.namePrice().then((p) => live && setPay(p), () => {});
     return () => void (live = false);
   }, [chain]);
   // a name taken with gnokey, said done: the account connected asked (gnokey's key may be another)
@@ -845,7 +858,10 @@ export function NameForm({ chain, account, chainId, price, lead, onNamed, typed,
     try {
       const problem = await chain.nameProblem(name); // asked again: taken since?
       if (problem) return setErr(problem);
-      await registerName({ address: account, registrar: await chain.nameReg(), realm: chain.realm, name, price, chainId: chainId || (await chain.chainId()), rpc: chain.rpc });
+      // the price read again as it signs (the form's may be minutes old): an unread one stops here, before Adena (namePrice throws)
+      const due = await chain.namePrice(true);
+      setPay(due);
+      await registerName({ address: account, registrar: await chain.nameReg(), realm: chain.realm, name, pay: due, used, bests, price, storage: await chain.storagePrice().catch(() => BYTE_PRICE), chainId: chainId || (await chain.chainId()), rpc: chain.rpc });
       // read back: the name is the chain's once a block has it
       for (let k = 0; k < 10; k++) {
         names.delete(account);
@@ -889,17 +905,20 @@ export function NameForm({ chain, account, chainId, price, lead, onNamed, typed,
                 : why === undefined
                   ? stem ? `Checking ${name}…` : "Type the name you want."
                   : `✓ ${name}`}
-        {bad && typed ? " · Fix it, or clear it to save without a name." : ""} · <NameLink chain={chain} reg={process.env.NEXT_PUBLIC_NAMEREG || reg}>names on gno.land ↗</NameLink>
+        {bad && typed ? " · Fix it, or clear it to save without a name." : ""}
+        {pay ? ` · The name costs ${pay / 1e6} GNOT, sent with it.` : ""} · <NameLink chain={chain} reg={process.env.NEXT_PUBLIC_NAMEREG || reg}>names on gno.land ↗</NameLink>
       </small>
     </form>
     {/* (outside the form: its Copy and its key's field submit nothing) */}
     {!typed && (
       <GnokeyTx chain={chain} open={!account} summary={folded ? null : account ? "Take it with gnokey instead" : "Take it with gnokey"}
         // only a name the form found free goes in (its checks, then the registrar's shape again)
-        plan={(at) => (reg && stem && !hint && why === "" ? gnokeyName({ registrar: reg, realm: chain.realm, name, rpc: chain.rpc, ...at }) : [])}
-        why={reg ? "Type a name the chain takes first." : "This chain has no name registrar."}
+        plan={(at) => (free ? gnokeyName({ registrar: reg, realm: chain.realm, name, pay, used, bests, rpc: chain.rpc, ...at }) : [])} hold={used === undefined}
+        why={!reg ? "This chain has no name registrar." : pay == null ? "The name's price is not read yet: try again in a moment." : "Type a name the chain takes first."}
         onSent={account ? () => void sent() : undefined}
-        web={<>Or use their forms on gno.land: {reg && <><a href={chain.helpURL(reg, "Register")} target="_blank" rel="noopener noreferrer">Register ↗</a>, then </>}<a href={chain.helpURL(chain.realm, "Claim")} target="_blank" rel="noopener noreferrer">Claim ↗</a> (it ranks the rounds you saved before).</>} />
+        web={<>Or use their forms on gno.land: {reg && <><a href={chain.helpURL(reg, "Register")} target="_blank" rel="noopener noreferrer">Register ↗</a>, then </>}<a href={chain.helpURL(chain.realm, "Claim")} target="_blank" rel="noopener noreferrer">Claim ↗</a> (it ranks the rounds you saved before).</>}>
+        {!account && addrField}
+      </GnokeyTx>
     )}
   </>);
 }
@@ -912,6 +931,8 @@ function ClaimRounds({ chain, me, mode, onDone }: { chain: Chain; me: string; mo
   const [holes, setHoles] = useState(0); // saved holes the course ranking does not hold
   const [state, setState] = useState(""); // "", "busy", "done", or what went wrong
   const [asked, setAsked] = useState(0); // a gnokey Claim said done: read again
+  const bests = useBests(chain, me);
+  const used = useSimGas(chain, holes ? me : null, [[chain.realm, "Claim", []]]); // what Adena and gnokey are asked
   useEffect(() => {
     let live = true;
     chain.rank(mode, me).then((r) => live && setHoles(r.rank === 0 ? r.holes : 0)).catch(() => {});
@@ -922,7 +943,7 @@ function ClaimRounds({ chain, me, mode, onDone }: { chain: Chain; me: string; mo
   const go = async () => {
     setState("busy");
     try {
-      await claimRounds({ address: me, realm: chain.realm, chainId: await chain.chainId(), rpc: chain.rpc });
+      await claimRounds({ address: me, realm: chain.realm, used, bests, storage: await chain.storagePrice().catch(() => BYTE_PRICE), chainId: await chain.chainId(), rpc: chain.rpc });
       setState("done");
       onDone();
     } catch (x) {
@@ -932,19 +953,22 @@ function ClaimRounds({ chain, me, mode, onDone }: { chain: Chain; me: string; mo
   return (
     <div className="note note--warn">
       {holes} saved hole{holes === 1 ? " is" : "s are"} not ranked yet: the name came after them.{" "}
-      <Button variant="secondary" disabled={state === "busy"} onClick={() => void go()}>{state === "busy" ? "Adena…" : "Rank them"}</Button>
+      <Button variant="secondary" disabled={state === "busy" || used === undefined || used === Infinity} onClick={() => void go()}>{state === "busy" ? "Adena…" : "Rank them"}</Button>
       {state && state !== "busy" && <small className="nameform__err" role="alert"> {state}</small>}
-      <ClaimGnokey chain={chain} summary="Rank them with gnokey instead" onSent={() => (setAsked((n) => n + 1), onDone())} />
+      <ClaimGnokey chain={chain} used={used} bests={bests} summary="Rank them with gnokey instead" onSent={() => (setAsked((n) => n + 1), onDone())} />
     </div>
   );
 }
 
-/** golf's Claim as a gnokey paste, or on its gnoweb form: the rounds saved before a name, ranked. */
-const ClaimGnokey = ({ chain, summary, onSent }: { chain: Chain; summary: string; onSent?: () => void }) => (
-  <GnokeyTx chain={chain} summary={summary} onSent={onSent}
-    plan={(at) => gnokeyClaim({ realm: chain.realm, rpc: chain.rpc, ...at })} why="This game's realm is not one gnokey can call."
-    web={<a href={chain.helpURL(chain.realm, "Claim")} target="_blank" rel="noopener noreferrer">Or use its form on gno.land ↗</a>} />
-);
+/** golf's Claim as a gnokey paste, or on its gnoweb form: the rounds saved before a name, ranked. Its gas from used (useSimGas's), else claimGas(bests). */
+function ClaimGnokey({ chain, used, bests, summary, onSent }: { chain: Chain; used: number | null | undefined; bests: number | null; summary: string; onSent?: () => void }) {
+  return (
+    <GnokeyTx chain={chain} summary={summary} onSent={onSent} hold={used === undefined}
+      plan={(at) => gnokeyClaim({ realm: chain.realm, used, bests, rpc: chain.rpc, ...at })}
+      why={used === Infinity ? "Too many rounds to rank in one transaction: each is ranked at your next finish on its hole." : "This game's realm is not one gnokey can call."}
+      web={<a href={chain.helpURL(chain.realm, "Claim")} target="_blank" rel="noopener noreferrer">Or use its form on gno.land ↗</a>} />
+  );
+}
 
 /** Your place on the hole's board once the round is saved: shown by the score, and in what is shared. */
 export function useSavedPlace(s: Snapshot | null, chain: Chain | null, me: string | null | undefined, mode: Mode, saved: boolean) {

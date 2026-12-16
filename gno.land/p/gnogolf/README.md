@@ -20,6 +20,6 @@ their folder but the tests (`scripts/stage.sh`): keep a README out of them.
 
 The tests, from the repo's root ([the toolchain](../../../docs/development.md#the-toolchain)):
 ```sh
-t=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
+t=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
 GNOHOME=$t/gnohome $t/gno test ./gno.land/p/gnogolf/...
 ```

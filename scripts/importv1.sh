@@ -27,7 +27,7 @@
 #   V1, V2       the realms (gno.land/r/gnogolf/golf, gno.land/r/gnogolf/golf/v2)
 #   REMOTE       the node (127.0.0.1:26657)
 #   CHAINID      its chain id (dev)
-#   GNOKEY       the gnokey (the onyx toolchain's: see check.sh)
+#   GNOKEY       the gnokey (the toolchain's: see check.sh)
 #   BATCH        the records a transaction (20, about 25M gas each)
 #   MAX_DEPOSIT  a call's storage deposit cap (20000000ugnot)
 set -eu
@@ -37,7 +37,7 @@ remote=${REMOTE:-127.0.0.1:26657}
 chainid=${CHAINID:-dev}
 batch=${BATCH:-20}
 deposit=${MAX_DEPOSIT:-20000000ugnot}
-toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
+toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
 gnokey=${GNOKEY:-$toolchain/gnokey}
 tmp=$(mktemp -d)
 trap 'stty echo 2>/dev/null || true; rm -rf "$tmp"' EXIT

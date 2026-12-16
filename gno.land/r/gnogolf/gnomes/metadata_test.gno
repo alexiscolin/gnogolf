@@ -12,6 +12,7 @@ import (
 // read, computed from the row on every read.
 func TestTokenMetadataIsTheRowsAsAWalletReadsIt(cur realm, t *testing.T) {
 	fresh(t, cur)
+	siteURL = "" // as at deploy: a sale cannot open so, an earned gnome can be minted so
 	_, err := TokenMetadata("1")
 	uassert.Error(t, err, "not minted")
 	_, err = TokenMetadata("nope")
@@ -25,13 +26,13 @@ func TestTokenMetadataIsTheRowsAsAWalletReadsIt(cur realm, t *testing.T) {
 	uassert.Equal(t,
 		`{"name":"Gnome 1","description":"Gnome 1 of the Gnogolf Gnomes: a common of the genesis series. A ball to play with, cosmetic only.",`+
 			`"image":"`+uri+`",`+
-			`"attributes":[{"trait_type":"Tier","value":"common"},{"trait_type":"Series","value":"genesis"}]}`,
+			`"attributes":[{"trait_type":"Tier","traitType":"Tier","value":"common"},{"trait_type":"Series","traitType":"Series","value":"genesis"}]}`,
 		md, "no site set: no external_url, and the image is on chain whatever the site")
 
 	testing.SetRealm(asUser(deployer, nil))
 	SetSiteURL(cross(cur), "https://golf.example.org/")
 	md, _ = TokenMetadata("1")
-	uassert.True(t, strings.Contains(md, `"image":"`+uri+`","external_url":"https://golf.example.org/g/1/","attributes"`), md)
+	uassert.True(t, strings.Contains(md, `"image":"`+uri+`","external_url":"https://golf.example.org/g/1/","externalUrl":"https://golf.example.org/g/1/","attributes"`), md)
 
 	// an earned gnome's page is its kind's (the site builds /g/<kind>/: its ids are not known at build)
 	k := mintEarnedFor(alice, 1)
@@ -42,7 +43,7 @@ func TestTokenMetadataIsTheRowsAsAWalletReadsIt(cur realm, t *testing.T) {
 // The owner sets the site, held to golf's play link rule (p/gnogolf/weblink)
 // and a final "/".
 func TestTheOwnerMovesTheSite(cur realm, t *testing.T) {
-	fresh(t, cur)
+	setUp(0, cur, deployer)
 	uassert.Equal(t, "", SiteURL(), "none at deploy")
 	testing.SetRealm(asUser(alice, nil))
 	urequire.AbortsContains(t, cur, "only the owner", func() { SetSiteURL(cross(cur), "https://example.org/") })
@@ -68,7 +69,7 @@ func TestAnEarnedTokensMetadataNamesItsKind(cur realm, t *testing.T) {
 	md, err := TokenMetadata(id)
 	urequire.NoError(t, err)
 	uassert.True(t, strings.Contains(md, `"name":"The Viking"`), md)
-	uassert.True(t, strings.Contains(md, `{"trait_type":"Kind","value":"viking"}`), md)
+	uassert.True(t, strings.Contains(md, `{"trait_type":"Kind","traitType":"Kind","value":"viking"}`), md)
 	uassert.True(t, strings.Contains(md, `"description":"The Viking, earned in play: Garden Cup at par or under. Bound to its player, cosmetic only."`), md)
 	uri, err := TokenURI(id)
 	urequire.NoError(t, err)

@@ -297,8 +297,8 @@ Legendary. Ids are fixed by the catalogue; the sale only opens them.
 | 7 | the storm | 619–720 | 619–690 | 691–710 | 711–719 | 720 |
 
 Earned tokens are outside the catalogue's ids: they start at 1,000,001,
-above any id a catalogue can reach (64 series of at most 1,000 rows end at
-64,000), so a later series never meets them.
+above any id a catalogue can reach (64 series of at most 720 rows end at
+46,080), so a later series never meets them.
 
 The seven Legendaries, one a world. The course has five cups; two
 Legendaries belong to its set pieces instead. `kind` is the Legendary's
@@ -466,15 +466,16 @@ func SetMintOpen(cur realm, open bool)                 // pause or resume every 
 func SetSiteURL(cur realm, url string)                 // https://, at most 128 printable bytes; external_url and Render's links
 func SetTreasury(cur realm, to address)                // offers the treasury to a valid address, not the realm's; it takes it with AcceptTreasury
 func SetRoyaltyBps(cur realm, bps int64)               // 0 to 1,000
-func Sweep(cur realm)                                  // sends the realm's ugnot, coins sent to it by mistake, to the treasury
+func Sweep(cur realm, denom string)                    // sends all the realm holds of denom (coins sent to it by mistake) to the treasury
 func AcceptRules(cur realm, path string)               // the rules the earned gnomes' proof reads: store's current writer only, a realm (decision 012)
 func Transfer(cur realm, to address)
 func Accept(cur realm)
 func Renounce(cur realm)
 ```
 
-`MintEarned` is open from deploy, and `SetMintOpen` and the closing date
-do not close it, because it sells nothing. A published series is never
+`MintEarned` is closed at deploy and opened by `SetEarnedOpen(true)` once
+the course is published; `SetMintOpen` and the closing date do not close
+it, because it sells nothing. A published series is never
 changed, and a sale is never changed nor, once started or with a gnome
 sold, withdrawn: a sale keeps the prices it opened at, so `SetPrice` never
 lowers what is on sale. Each setter emits an
@@ -500,7 +501,7 @@ func GetApproved(id grc721.TokenID) (address, error)
 func IsApprovedForAll(owner, operator address) bool
 func TokenURI(id grc721.TokenID) (string, error)          // the portrait: data:image/svg+xml;base64,…
 func TokenMetadata(id grc721.TokenID) (string, error)     // a JSON object with OpenSea/Adena keys: name, description, image (the same data URI), external_url, attributes
-func RoyaltyInfo(id grc721.TokenID, salePrice int64) (address, int64, error) // royalty/v0's shape
+func RoyaltyInfo(id grc721.TokenID, salePrice int64) (address, int64, error) // royalty/v0's shape; an error for an id not minted or earned
 func TokenOfOwnerByIndex(owner address, i int64) (grc721.TokenID, error)    // from the realm's `owned` index
 ```
 
@@ -748,8 +749,8 @@ sold is not stored apart: `Sold` asks the ledger for each id (a query, free,
 token's id is its catalogue row's, and a published series never changes,
 so the row is the token's record.
 
-The bounds that keep every walk short: at most 64 series of at most 1,000
-rows each (so 64 sales, one a series), a name of 48 bytes and traits of 256, 5 ids a `Buy`,
+The bounds that keep every walk short: at most 64 series of at most 720
+rows each (so 64 sales, one a series), a name of 24 bytes and traits of 256, 5 ids a `Buy`,
 50 players a `WornMany`, 100 rows a `GnomesOf` page and a `Worn`'s look
 for the best.
 
@@ -834,10 +835,11 @@ old token, never less.
 field plain: the client draws `GNOMES`' own gnome for the kind, so an
 earned look is defined in one place, `scene/gnome.ts`.
 
-**The realm does not decode traits** (but for its portrait, below): it
-keeps them as published, at most 256 printable bytes, and returns them. It
-prices and sells by the row's tier, which the traits repeat: the script
-that writes the rows takes both from the same entry and checks they agree.
+**The realm decodes traits for its portrait (below) and to check a row**:
+`AddSeries` takes a row's traits only as format 1's 58 lowercase hex digits,
+their tier byte the row's, each code in its table and each colour in the
+palette (`figureOf`, decision 014), keeps them as published and returns
+them. It prices and sells by the row's tier.
 
 **The catalogue's source** is `data/gnomes/`: `series.json` (each series'
 code, first id, supply per tier, its worlds in order, the generator's seed, the
@@ -994,7 +996,7 @@ How the project's owner earns, and only that:
 | A price cut that undercuts earlier buyers | a sale keeps the prices it opened at; `SetPrice` moves only the sales opened after it |
 | A wallet taking several Legendaries | the lifetime cap of one Legendary a wallet; like every cap, it spreads the sale, it does not stop a buyer with many wallets |
 | The player window gamed by fresh wallets | a record costs a finished hole on chain, and the window has its own cap per wallet and series' sale (a sale withdrawn and opened again hands no fresh window); it spreads the first days over players, it does not claim to stop a determined buyer |
-| A catalogue or a query that grows without bound | at most 64 series of 1,000 rows (so 64 sales), 5 ids a `Buy`, 50 players a `WornMany`, 100 rows a `GnomesOf` page or a `Worn`; a series is checked whole before it is kept |
+| A catalogue or a query that grows without bound | at most 64 series of 720 rows (so 64 sales), 5 ids a `Buy`, 50 players a `WornMany`, 100 rows a `GnomesOf` page or a `Worn`; a series is checked whole before it is kept |
 | A forged realm value given to a helper | helpers take `cur` and check `IsCurrent`, as gnofly's `callerOf` does |
 | Malformed ids | strict decimal, no leading zero, in a known range; anything else is "unknown gnome" |
 | An earned token sold or listed | `OnTransfer` and `Approve` refuse it |
@@ -1086,8 +1088,9 @@ shop's words, are in the legal drafts, kept out of the repo.
 `./gno.land/r/gnogolf/gnomes` in its list and in `stage.sh`'s `pkgs`):
 
 - The catalogue: `AddSeries` refuses a series whole for a malformed row, a
-  gap or a repeat in its ids, an unknown tier, a name or traits too long or
-  with control bytes, a genesis whose counts differ from `genesisSupply`, a
+  gap or a repeat in its ids, an unknown tier, a name too long or with
+  control bytes, traits not one look in its one form (`figureOf`), a name
+  (folded) or look another gnome has, a genesis whose counts differ from `genesisSupply`, a
   second genesis, a 65th series or a 1,001st row; a gnome is found by its
   id in any series. `genesisSupply` equals `series.json`'s `supply` (a test
   reads both). The look rules themselves are the client's (below).
@@ -1206,8 +1209,9 @@ them, closed for CN, CU, IR, KP, SY, RU and BY.
    fails. Then the same package, staged (`MAINNET=1 scripts/stage.sh`),
    deployed closed with `-max-deposit 40000000ugnot`, its treasury the
    staged address apart from the owner, its site's URL the site's, and the
-   genesis published. The shop's country rules go live with the site. The earned tier works from deploy (it sells nothing) but
-   proves nothing until mainnet has slots, and the player window has no
+   genesis published. The shop's country rules go live with the site. The earned tier is closed at deploy and opened
+   (`SetEarnedOpen(true)`) once the course is published, never before: a cup
+   counts as finished once its published slots are, and the player window has no
    players until it has records: the sale opens only once the course is
    published there. Until then the shop says "earned gnomes open with the
    course" instead of offering the mint, and the gallery shows every gnome

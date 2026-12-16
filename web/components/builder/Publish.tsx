@@ -17,7 +17,7 @@ import { BYTE_PRICE, landed, makeChain, shortAddr } from "@/lib/chain";
 import { keepOwn } from "@/lib/community";
 import { explain } from "@/lib/builder/explain";
 import { endpoints, playLink } from "@/lib/builder/holes";
-import { bill, finalHex, gasFor, gnokeyPublish, holeHolds, parLine, publishSteps, type Readings } from "@/lib/builder/publish";
+import { bill, finalHex, gasFor, gnokeyPublish, holeHolds, parLine, publishSteps, publishThenLand, type Readings } from "@/lib/builder/publish";
 import { census } from "@/lib/builder/drawn";
 import { reducedMotion } from "@/lib/device";
 import { loadPalette } from "@/lib/builder/palette";
@@ -142,8 +142,7 @@ export default function Publish({ host, draft, author, next, onDraft, onRetest, 
       const { address } = await connect({ chainId, rpc });
       if (address !== author) return setWhy(`Adena is on ${address}, not ${author}: the hole's address, and its weather, are that one's. Switch accounts in Adena.`);
       setSent("signing");
-      await publishHole({ address, realm: chain.realm, slug: draft.slug, hex, note, gas, deposit, price: prices.gas, chainId, rpc });
-      await land();
+      await publishThenLand(() => publishHole({ address, realm: chain.realm, slug: draft.slug, hex, note, gas, deposit, price: prices.gas, chainId, rpc }), land);
     } catch (e) {
       setSent("");
       setWhy(messageOf(e));

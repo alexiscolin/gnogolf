@@ -50,8 +50,8 @@ func AcceptRules(cur realm, path string) {
 	chain.Emit("RulesAccepted", "rules", path)
 }
 
-// firstEarned is above any id a catalogue can reach: 64 series of 1,000 rows
-// end at 64,000.
+// firstEarned is above any id a catalogue can reach: 64 series of 720 rows
+// end at 46,080.
 const firstEarned = 1_000_001
 
 // earnedTier is an earned token's tier, outside the sale's.
@@ -71,7 +71,7 @@ var (
 	earned     *bptree.BPTree // "<player> <kind>" -> id, once per player and kind
 	kindOf     *bptree.BPTree // id -> kind
 	nextEarned int64          // the next earned id; never reused
-	earnedOpen bool           // the owner's switch over MintEarned alone; starts open
+	earnedOpen bool           // the owner's switch over MintEarned alone; starts closed, opened once the course is published
 )
 
 // EarnedOpen reports whether MintEarned is open.

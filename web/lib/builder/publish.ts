@@ -4,7 +4,7 @@
 // warm-up hole, then the one measured; their Storage and Gas less the
 // warm-up's), the bill shown before any signature, and the command for
 // gnokey, whose every argument reaches the realm as the page shows it.
-import { aboutGnot, depositFor, feeFor, gnokeyCall, gnokeyOn, MAX_GAS, PER_CALL, publishArgs, shortOf, upToHundredth } from "../adena";
+import { aboutGnot, depositFor, feeFor, gnokeyCall, gnokeyOn, MAX_GAS, PER_CALL, publishArgs, shortOf, upToHundredth, type SendError } from "../adena";
 import { isAddress, shortAddr, utf8Bytes as utf8 } from "../chain";
 import type { Versions } from "../types";
 import { holeId, holeRow } from "./testmode";
@@ -48,7 +48,7 @@ export function gasFor({ bytes, name, note }: { bytes: number; name: string; not
   return Math.min(MAX_GAS, Math.ceil(PER_CALL + 1.25 * (GAS.base + GAS.perByte * bytes + GAS.perRune * runes)));
 }
 
-/** The bill before any signature, in ugnot as the wallet is asked them: the deposit, the fee (the gas at gasPrice, half again for a price that rises); most: their sum, each up to the hundredth as the bill says them. */
+/** The bill before any signature, in ugnot as the wallet is asked them: the deposit, the fee (the gas at gasPrice); most: their sum, each up to the hundredth as the bill says them. */
 export function bill(o: Parameters<typeof publishBytes>[0] & { gasPrice: number; bytePrice: number }) {
   const d = deposit({ ...o, price: o.bytePrice }), fee = feeFor(gasFor(o), o.gasPrice);
   return { deposit: d, fee, most: upToHundredth(d) + upToHundredth(fee) };
@@ -120,7 +120,7 @@ export type Step = { at: "ready" | "reading"; why: "" } | { at: "closed" | "paus
  */
 export function publishSteps(r: Readings, { author, slug, proved, sha, realm, pay }: { author: string; slug: string; proved: string; sha: string; realm: string; pay?: { gas: number; price: number; deposit: number; most: number } }): Step {
   if (r.publishing === false) return { at: "closed", why: "Publishing isn't open on gno.land yet. Your draft is kept." };
-  if (r.rules === false) return { at: "rules", why: "This page's Builder is not up to date with the rules on gno.land, so it can't publish safely. Reload the page; if this stays, the site is being updated: try again in a few minutes. Your draft is kept." };
+  if (r.rules === false) return { at: "rules", why: "This page's Builder and the rules on gno.land are not the same version, so it can't publish safely. Reload the page; if this stays, the site or the rules are being updated: try again later. Your draft is kept." };
   if (r.writer === "") return { at: "paused", why: "Saves are paused on gno.land for now. Your draft is kept." };
   if (r.writer && r.writer !== realm) return { at: "rules", why: "New rules play this course now. Your draft is kept: reload the page once the site has caught up." };
   if (r.taken) return { at: "taken", why: "This hole was taken down: it cannot be published again." };
@@ -153,4 +153,19 @@ export function gnokeyPublish({ realm, slug, hex, note, gas, price, deposit: max
 }) {
   if (!isAddress(author) || !publishArgs({ realm, slug, hex, deposit: max }) || !Number.isSafeInteger(gas) || gas <= 0) return "";
   return gnokeyCall(realm, "PublishMine", [slug, hex, shq(note)], gas, price, gnokeyOn(chainId, rpc, author), 0, max);
+}
+
+/**
+ * Adena's publish, then the chain read until it names the new version (land).
+ * An Adena failure that does not say nothing went (SendError.maybe) may have
+ * landed: the chain is read all the same, as a save's and a gnome's are. Any
+ * other failure is thrown, and nothing is read.
+ */
+export async function publishThenLand(publish: () => Promise<unknown>, land: () => Promise<void>) {
+  try {
+    await publish();
+  } catch (e) {
+    if (!(e as SendError).maybe) throw e;
+  }
+  await land();
 }

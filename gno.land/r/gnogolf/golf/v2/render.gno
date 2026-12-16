@@ -79,12 +79,16 @@ func noSuch(path string) string {
 	return "# No such hole\n\n> [!WARNING]\n> " + what + " is not a hole here. " + md("See every hole", hub) + ".\n"
 }
 
-// lookup is readHole that answers nil for no hole.
+// lookup is readHole that answers nil for no hole, as a read shows it (shown).
 func lookup(id string) *entry {
-	if e := find(id); e != nil {
-		return e
+	e := find(id)
+	if e == nil {
+		e = find(current(id))
 	}
-	return find(current(id))
+	if e == nil {
+		return nil
+	}
+	return shown(e)
 }
 
 // playLink is the 3D client's link to this hole: a current course hole by cup
@@ -406,7 +410,7 @@ func renderHole(e *entry, h *course.Simple, focus address) string {
 	if e.next != "" {
 		next := e.next
 		if n := find(e.next); n != nil {
-			next = n.name
+			next = shown(n).name
 		}
 		s += "> [!NOTE]\n> Archived: " + md(next, hub+":"+e.next) + " (" + e.next + ") took its place. It can still be played, and your best here still shows on this page"
 		if e.official {
@@ -556,12 +560,17 @@ func renderData(e *entry) string {
 	}
 	s += "## Versions\n\n| version | height | by | sha256 | note |\n|---|---|---|---|---|\n"
 	now := find(current(e.slot))
+	hide := !e.official && hidden.Has(e.slot) // every version of a hidden hole is
 	for n := firstVersion(now); n <= now.version; n++ {
 		v := find(e.slot + "/v" + strconv.Itoa(n))
 		if v == nil {
 			continue // before this course's first: imported from v1, with v1's number
 		}
-		s += "| " + md(v.id, hub+":"+v.id+"/data") + " | " + strconv.FormatInt(v.height, 10) + " | " + who(v.by.String()) + " | `" + v.sha[:16] + "…` | " + v.note + " |\n"
+		note := v.note
+		if hide {
+			note = "" // (e, from lookup, is shown already)
+		}
+		s += "| " + md(v.id, hub+":"+v.id+"/data") + " | " + strconv.FormatInt(v.height, 10) + " | " + who(v.by.String()) + " | `" + v.sha[:16] + "…` | " + note + " |\n"
 	}
 	data, _ := holeData.Get(e.id)
 	s += "\n## The data\n\n" + strconv.Itoa(len(data)) + " bytes of GG1, sha256 `" + e.sha + "`. " +

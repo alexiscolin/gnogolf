@@ -21,7 +21,7 @@ import (
 func publishAll(cur realm) {
 	data := hex.EncodeToString([]byte(course.Encode(&course.Simple{W: 32, H: 16, World: "garden", Title: "Listed", Strokes: 3,
 		Tee: physics.V(2, 8), Pin: physics.V(20, 8), Substeps: 14, CupRadius: 1.5,
-		Course: &physics.Field{Walls: build.Box(physics.V(0, 0), physics.V(32, 16)), Friction: 0.8, Bounce: 0.9}})))
+		Course: &physics.Field{Walls: build.Box(physics.V(0, 0), physics.V(32, 16)), Friction: 0.8, Bounce: 0.9, Radius: 0.5}})))
 	for i := 0; i < 130; i++ {
 		for j := 0; j < 3; j++ {
 			testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("author" + strconv.Itoa(i))))
@@ -40,4 +40,4 @@ func main(cur realm) {
 // 100 100 false
 
 // Gas:
-// 8236220268
+// 8323841795

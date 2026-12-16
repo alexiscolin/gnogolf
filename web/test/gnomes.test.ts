@@ -12,7 +12,7 @@ import { FORMAT, LENGTH, PLAIN, decode, encode, type Traits } from "../lib/gnome
 import { EARNED_KINDS, lookOf, skinOf, skinOfTraits, traitsOf } from "../lib/gnomes/skin.ts";
 import { SALE_TIERS, TIER_LOOK, evenly, filterGnomes, planSeries, traitRows, type Catalogue, type SeriesConfig } from "../lib/gnomes/catalogue.ts";
 import { GROUNDS, MAIN, apart, earnedSignature, readability, tierRules, validate, visualDiff } from "../lib/gnomes/validate.ts";
-import { checkRows, plainName, printable, rowsOf } from "../lib/gnomes/rows.ts";
+import { checkRows, oneForm, plainName, rowsOf } from "../lib/gnomes/rows.ts";
 import { generateSeries, makeCatalogue, type Design, type Recipe } from "../lib/gnomes/generate.ts";
 import { darkBody, deltaE, oklab, over } from "../lib/gnomes/colour.ts";
 import { GNOMES } from "../lib/scene/gnome.ts";
@@ -244,17 +244,18 @@ test("rows: what the realm receives decodes to the catalogue's traits, id for id
   assert.match(checkRows(row("rare"), 1).join(), /tier rare, its traits say common/);
   assert.match(checkRows(row("common", "zz"), 1).join(), /do not decode/);
   assert.match(checkRows(row("common", g.traits, 2), 1).join(), /id 2, not 1/);
-  assert.match(checkRows(row("common", g.traits, 1, "x".repeat(49)), 1).join(), /name/);
-  assert.match(checkRows(row("common", g.traits, 1, "é".repeat(25)), 1).join(), /name/, "48 bytes, not 48 characters");
+  assert.match(checkRows(row("common", g.traits, 1, "x".repeat(25)), 1).join(), /name/);
+  assert.match(checkRows(row("common", g.traits, 1, "é"), 1).join(), /name/, "ASCII alone");
   assert.match(checkRows(row("common", `${g.traits}|x`), 1).join(), /not id\|tier\|name\|traits/, "a | in the traits: a field too many");
-  // the realm's rule (rows.gno plainName, printable), case for case as its own test holds them (rowcases_test.gno):
-  // markup and hidden characters refused, accented letters taken; each name case as a row too
+  assert.match(checkRows(row("common", `${g.traits}00`), 1).join(), /one form/, "a byte the portrait does not read");
+  // the realm's rule (rows.gno plainName, catalogue.gno figureOf), case for case as its own test holds them (rowcases_test.gno):
+  // markup, hidden characters and anything past ASCII refused; each name case as a row too
   const gno = fs.readFileSync(new URL("../../gno.land/r/gnogolf/gnomes/rowcases_test.gno", import.meta.url), "utf8");
   const cases = /const rowCases = `\n([^`]*)`/.exec(gno)![1].trim().split("\n").map((l) => /^(name|traits) (ok|no) (".*")$/.exec(l)!);
   assert.ok(cases.length > 20 && cases.every(Boolean), "the realm's cases, read");
   for (const [line, field, verdict, quoted] of cases) {
     const s = JSON.parse(quoted) as string;
-    assert.equal((field === "name" ? plainName : printable)(s), verdict === "ok", line);
+    assert.equal(field === "name" ? plainName(s) : oneForm(s, "common"), verdict === "ok", line);
     if (field === "name" && !s.includes("|")) assert.equal(checkRows(row("common", g.traits, 1, s), 1).length === 0, verdict === "ok", `${line}: as a row`);
   }
   assert.match(checkRows("1|common|x", 1).join(), /not id\|tier\|name\|traits/);

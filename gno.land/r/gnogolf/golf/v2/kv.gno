@@ -25,8 +25,12 @@ var (
 )
 
 // begin opens a call that writes: every crossing entrypoint that writes
-// starts with it and ends with flush.
-func begin() { seen = map[string]*entry{} }
+// starts with it and ends with flush. It refuses coins first (free), before
+// any work: a refused call costs next to nothing.
+func begin(cur realm) {
+	free(cur)
+	seen = map[string]*entry{}
+}
 
 const gone = "\x00"
 

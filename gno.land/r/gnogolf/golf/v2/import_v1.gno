@@ -28,7 +28,7 @@ func init() {
 // ("garden/7/v3"): its data, provenance, plays and wear. Owner only, into a
 // slot v2 has nothing in yet. It returns the hole's id.
 func ImportHole(cur realm, id string) string {
-	begin()
+	begin(cur)
 	r := importHoleNow(cur, id)
 	flush(cur)
 	return r
@@ -85,7 +85,7 @@ func importHole(id, key, hexData, ver, row, state string) string {
 // a better v1 one replaces it. A record with a shot finer than 0.01, which the
 // game never sends, stays on v1. It reports whether it copied anything.
 func ImportRecord(cur realm, hole, mode string, player address) bool {
-	begin()
+	begin(cur)
 	r := importRecordNow(cur, hole, mode, player)
 	flush(cur)
 	return r

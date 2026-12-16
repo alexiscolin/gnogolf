@@ -3,7 +3,7 @@
 // (scripts/wasm.sh) must answer every call exactly as the realm does, byte
 // for byte. Any difference fails.
 //
-// The realm's side runs in the GnoVM (gno test, the onyx toolchain), in
+// The realm's side runs in the GnoVM (gno test, the toolchain), in
 // scratch copies of the packages, one per core. scripts/wasm/parity_test.gno
 // publishes every hole and plays it (its par plans stroke by stroke in 19
 // weathers, and random shots, some refused), printing the sha256 of each
@@ -28,7 +28,7 @@ import { makeHost } from "../web/lib/sim/host.ts";
 import { makeBuilderHost } from "../web/lib/builder/wasm.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
-const toolchain = process.env.GNO_TOOLCHAIN || path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "gno-toolchains/onyx");
+const toolchain = process.env.GNO_TOOLCHAIN || path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "gno-toolchains/mainnet-v1.8.1");
 const GNO = process.env.GNO || path.join(toolchain, "gno");
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 /** A hole's data (hex) as a check case changes it: parity_test.gno's mutate. */

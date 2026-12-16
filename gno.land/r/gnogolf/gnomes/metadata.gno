@@ -7,14 +7,17 @@ import (
 	"gno.land/p/nt/grc721/v0"
 )
 
-// TokenMetadata returns a minted gnome as a wallet or a market reads it (the
-// keys OpenSea and Adena read), computed from its row on every read: nothing
-// is stored per token. "external_url" is set once the owner has set the site
-// (SetSiteURL). An error when tid is not minted.
+// TokenMetadata returns a minted gnome as a wallet or a market reads it,
+// computed from its row on every read: nothing is stored per token. Each key
+// with two spellings is written in both: OpenSea's snake_case (trait_type,
+// external_url), which markets and the site read, and Adena's camelCase
+// (traitType, externalUrl: its GRC721MetadataModel parses the JSON as is).
+// The link is set once the owner has set the site (SetSiteURL). An error
+// when tid is not minted.
 //
 //	{"name":"…","description":"…","image":"data:image/svg+xml;base64,…",
-//	 "external_url":"<site>g/1/",
-//	 "attributes":[{"trait_type":"Tier","value":"common"},{"trait_type":"Series","value":"genesis"}]}
+//	 "external_url":"<site>g/1/","externalUrl":"<site>g/1/",
+//	 "attributes":[{"trait_type":"Tier","traitType":"Tier","value":"common"},…]}
 func TokenMetadata(tid string) (string, error) {
 	if _, err := token.OwnerOf(grc721.TokenID(tid)); err != nil {
 		return "", errors.New(errNoGnome)
@@ -24,9 +27,9 @@ func TokenMetadata(tid string) (string, error) {
 		return "", errors.New(errNoGnome)
 	}
 	image, _ := TokenURI(tid)
-	attrs := `{"trait_type":"Tier","value":"` + tierName(g.tier) + `"},{"trait_type":"Series","value":"` + g.series + `"}`
+	attrs := trait("Tier", tierName(g.tier)) + "," + trait("Series", g.series)
 	if g.tier == earnedTier {
-		attrs += `,{"trait_type":"Kind","value":"` + earnedKinds[g.kind-1] + `"}`
+		attrs += "," + trait("Kind", earnedKinds[g.kind-1])
 	}
 	link := ""
 	if siteURL != "" {
@@ -34,10 +37,17 @@ func TokenMetadata(tid string) (string, error) {
 		if g.tier == earnedTier {
 			page = earnedKinds[g.kind-1]
 		}
-		link = `,"external_url":"` + siteURL + "g/" + page + `/"`
+		url := `"` + siteURL + "g/" + page + `/"`
+		link = `,"external_url":` + url + `,"externalUrl":` + url
 	}
 	return `{"name":` + jsonq.Quote(g.name) + `,"description":` + jsonq.Quote(describe(g)) + `,"image":"` + image + `"` +
 		link + `,"attributes":[` + attrs + `]}`, nil
+}
+
+// trait is one attribute, its type under both spellings. Its words are the
+// realm's own (a tier, a series slug, a kind): nothing to escape.
+func trait(kind, value string) string {
+	return `{"trait_type":"` + kind + `","traitType":"` + kind + `","value":"` + value + `"}`
 }
 
 // describe is a gnome's line: what it is, never what it is worth.

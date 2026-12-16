@@ -57,14 +57,14 @@ check it. Playing is free; keeping a score is one transaction, signed with
 You need [Go](https://go.dev), [Node](https://nodejs.org) 22.15 or later, and
 a [gnolang/gno](https://github.com/gnolang/gno) checkout next to this repo.
 
-Build the onyx toolchain once (onyx runs mainnet's code):
+Build the toolchain once, from mainnet's release (v1.8.1):
 
 ```sh
-t=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
-git -C ../gno worktree add ../gno-onyx chain/onyx
-(cd ../gno-onyx/gnovm && go build -o $t/gno ./cmd/gno)
-(cd ../gno-onyx/gno.land && go build -o $t/gnokey ./cmd/gnokey)
-(cd ../gno-onyx/contribs/gnodev && go build -o $t/gnodev .)
+t=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
+git -C ../gno worktree add ../gno-v1.8.1 v1.8.1
+(cd ../gno-v1.8.1/gnovm && go build -o $t/gno ./cmd/gno)
+(cd ../gno-v1.8.1/gno.land && go build -o $t/gnokey ./cmd/gnokey)
+(cd ../gno-v1.8.1/contribs/gnodev && go build -o $t/gnodev .)
 ```
 
 Then play the whole game on your machine:

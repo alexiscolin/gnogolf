@@ -17,6 +17,9 @@ func TestThePagesGnowebShows(cur realm, t *testing.T) {
 	home := Render("")
 	has(t, home, "# Gnogolf Gnomes")
 	has(t, home, "unless one is announced later (at least 7 days ahead).")
+	has(t, home, "Every gnome is one of a kind: the chain refuses a new series' row whose name or whose look another gnome has, in any series or among the earned. "+
+		"A name is plain ASCII letters, digits, spaces and - ' ., compared with capitals, spaces and - ' . aside and I, l and 1 as one letter, O and 0 as another; "+
+		"a look by what its portrait draws, its parts and the colour each shows, so a colour it does not show, or shows as if unset, and its tier make no new look.")
 	has(t, home, "## Sale")
 	has(t, home, "| genesis | 1–720 | "+dateOf(sales[0].start)+" | 36 / 72 / 336 / 1296 GNOT | 0 of 720 |")
 

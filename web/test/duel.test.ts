@@ -1,6 +1,7 @@
 // Ghost duels: the best raced, the ghost's pace, and the result in words.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { raceLeft, duelResult, duelShare, skyWord, ghostSpeed, pickGhost, shotsOf, levelFrom, levelPick, pickOne, bestOf, showcases, inTurn, keptRead, surpriseOf, dotLine, mapView, mapFit, mapZone, vsBest, pathD, railRuns, type Duel } from "../lib/duel.ts";
 import type { Ghost, Vec2 } from "../lib/types.ts";
 
@@ -206,4 +207,10 @@ void test("dotLine: each part whole, the first two one piece; the one break is b
   assert.deepEqual(line.split(" "), ["18\u00a0holes\u00a0·\u00a0+3", "·\u00a02\u00a0ghosts"], "no line ends on a dot");
   assert.equal(dotLine(["0 holes", "1 ghost"]), "0\u00a0holes\u00a0·\u00a01\u00a0ghost");
   assert.equal(dotLine([]), "");
+});
+
+void test("the rival's picks: read once a minute (the menu reads them ahead), the two pages after the first asked together", () => {
+  const board = fs.readFileSync(new URL("../components/Leaderboard.tsx", import.meta.url), "utf8");
+  assert.ok(board.includes("const kept = keptRead<Picks>(60_000);"), "kept a minute");
+  assert.ok(board.includes("const [near, any] = await Promise.all([page(levelFrom("), "one wait for both pages");
 });

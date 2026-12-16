@@ -8,7 +8,7 @@
 #   scripts/e2e-builder.sh
 #
 # Local only: the keys are made in WORK, and no other keybase or chain is
-# touched. Needs the onyx toolchain and web/node_modules.
+# touched. Needs the toolchain and web/node_modules.
 #
 # Env:
 #   NS             the realms' test name (nym-buildtest000)
@@ -21,7 +21,7 @@
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
+toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
 GNOKEY=${GNOKEY:-$toolchain/gnokey}
 GNODEV=${GNODEV:-$toolchain/gnodev}
 NS=${NS:-nym-buildtest000}

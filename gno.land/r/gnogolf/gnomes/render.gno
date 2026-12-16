@@ -38,7 +38,12 @@ func Render(path string) string {
 func renderHome() string {
 	var b strings.Builder
 	b.WriteString("# Gnogolf Gnomes\n\nThe ball you play Gnogolf with, as a token: chosen by its number, seen before it is paid for, cosmetic only. " +
-		"Every gnome sells at its sale's fixed price, to the first who buys it; the nine earned gnomes are minted free once the chain proves the feat.\n\n")
+		"Every gnome sells at its sale's fixed price, to the first who buys it; the nine earned gnomes are minted free once the chain proves the feat.\n\n" +
+		"Every gnome is one of a kind: the chain refuses a new series' row whose name or whose look another gnome has, in any series or among the earned. " +
+		"A name is plain ASCII letters, digits, spaces and - ' ., compared with capitals, spaces and - ' . aside and I, l and 1 as one letter, O and 0 as another; " +
+		"a look by what its portrait draws, its parts and the colour each shows, so a colour it does not show, or shows as if unset, and its tier make no new look. " +
+		"The genesis's counts per tier are fixed (" + itoa(genesisSupply[0]) + " / " + itoa(genesisSupply[1]) + " / " + itoa(genesisSupply[2]) + " / " + itoa(genesisSupply[3]) +
+		"); a later series may hold gnomes of any tier, Legendaries included, each a look of its own.\n\n")
 	if !mintOpen {
 		b.WriteString("Sales are paused.\n\n")
 	}
@@ -56,10 +61,10 @@ func renderHome() string {
 	}
 	b.WriteString("## Sale\n\n| series | gnomes | opens | common / rare / epic / legendary | found a player |\n|---|---|---|---|---|\n")
 	for _, s := range sales {
-		c := catalogue[seriesNamed(s.series)]
+		c := &catalogue[seriesNamed(s.series)]
 		b.WriteString("| " + s.series + " | " + itoa(c.first) + "–" + itoa(c.last) + " | " + dateOf(s.start) + " | " +
 			gnot(s.prices[0]) + " / " + gnot(s.prices[1]) + " / " + gnot(s.prices[2]) + " / " + gnot(s.prices[3]) + " GNOT | " +
-			itoa(soldIn(c.first, c.last)) + " of " + itoa(c.last-c.first+1) + " |\n")
+			itoa(c.sold) + " of " + itoa(c.last-c.first+1) + " |\n")
 	}
 	return b.String()
 }

@@ -8,11 +8,10 @@
 import "@/app/gnomes.css";
 import { useState } from "react";
 import Share from "@/components/Share";
-import { PRICE, type SendError } from "@/lib/adena";
-import { sendGnome, gnomeCall, GNOME_TX } from "@/lib/gnomes/tx";
+import { aboutGnot, PRICE, type SendError } from "@/lib/adena";
+import { aboutCost, refusalSaid, sendGnome, gnomeCall } from "@/lib/gnomes/tx";
 import type { Chain } from "@/lib/chain";
-import { GNOMES_REALM } from "@/lib/chain";
-import { messageOf } from "@/lib/words";
+import { BYTE_PRICE, GNOMES_REALM } from "@/lib/chain";
 import { seen, tokenSkin } from "@/lib/gnomes/wear";
 import { shareWords, type Worn } from "@/lib/gnomes/shop";
 import { thumb } from "./parts";
@@ -43,20 +42,22 @@ export default function Owned({ chain, me, held, worn, playing, onPick, region, 
   if (!bought.length) return null;
   const said = seen({ worn, playing, name });
   const id = playing.startsWith("t") ? Number(playing.slice(1)) : NaN;
-  const fee = (Math.ceil((GNOME_TX.equip.gas * PRICE * 1.5) / 1e4) / 100).toFixed(2);
+  // (the measured figures at the usual prices: the "about" a sheet's Equip says from its simulation)
+  const fee = aboutGnot(aboutCost(gnomeCall.equip(1)));
   async function show() {
     setBusy("sign");
     setError("");
     try {
-      const price = await chain.gasPrice().catch(() => PRICE);
-      await sendGnome(gnomeCall.equip(id), { address: me, realm: GNOMES_REALM, price, chainId: await chain.chainId().catch(() => null), rpc: chain.rpc });
+      const [price, storage, chainId] = await Promise.all([chain.gasPrice().catch(() => PRICE), chain.storagePrice().catch(() => BYTE_PRICE), chain.chainId().catch(() => null)]);
+      await sendGnome(gnomeCall.equip(id), { address: me, realm: GNOMES_REALM, price, storage, chainId, rpc: chain.rpc });
       setBusy("done");
       const g = bought.find((x) => x.id === String(id));
       if (g) setShown(g);
       onWorn();
     } catch (e) {
       setBusy("");
-      if (!(e as SendError).cancelled) setError(messageOf(e));
+      const err = e as SendError;
+      if (!err.cancelled) setError(await refusalSaid(chain.rpc, err));
     }
   }
   return (

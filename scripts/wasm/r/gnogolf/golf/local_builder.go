@@ -52,6 +52,9 @@ func readHole(id string) *entry {
 	panic(errUnknownHole + id)
 }
 
+// shown is the realm's for a hole nobody hid: a draft is never hidden.
+func shown(e *entry) *entry { return e }
+
 func unhex(s string) string {
 	if len(s)%2 != 0 {
 		panic("golf: the data is not hex")
@@ -176,6 +179,9 @@ func checkData(hexData string) (*course.Simple, string) {
 	}
 	if worstGas(h, len(data)) > workBudget {
 		panic(errTooStormy)
+	}
+	if h.Course.Radius != ballRadius {
+		panic("golf: a hole's ball radius is 0.5")
 	}
 	return h, data
 }

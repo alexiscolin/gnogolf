@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { aboutGnot, gnokeyCall, gnokeyOn, upToHundredth } from "../lib/adena.ts";
-import { bill, deposit, finalHex, gasFor, gnokeyPublish, holeHolds, parLine, publishBytes, publishSteps, shq, STORED } from "../lib/builder/publish.ts";
+import { bill, deposit, finalHex, gasFor, gnokeyPublish, holeHolds, parLine, publishBytes, publishSteps, publishThenLand, shq, STORED } from "../lib/builder/publish.ts";
 import { shaOf } from "../lib/builder/proof.ts";
 
 // the rules the Builder publishes under (golf/v2, chain.ts's REALM), its records in store
@@ -63,7 +63,7 @@ void test("gasFor: above each measured publish's own gas (and a call's), never p
 
 void test("bill: the deposit, the fee (gas at the price, half again for a rising one) in ugnot, as the wallet is asked them; at most their sum, each up to the hundredth", () => {
   const b = bill({ ...CASES.more, gasPrice: 0.001, bytePrice: 100 });
-  assert.equal(b.fee, Math.ceil(gasFor(CASES.more) * 0.001 * 1.5));
+  assert.equal(b.fee, Math.ceil(gasFor(CASES.more) * 0.001));
   assert.equal(b.deposit, deposit({ ...CASES.more, price: 100 }));
   assert.equal(b.most, upToHundredth(b.deposit) + upToHundredth(b.fee));
   assert.ok(b.most >= b.deposit + b.fee);
@@ -92,7 +92,7 @@ void test("publishSteps: open once every check holds; else the first that does n
   assert.deepEqual(publishSteps(ready, at), { at: "ready", why: "" });
   assert.equal(publishSteps({ ...ready, publishing: undefined }, at).at, "reading");
   assert.deepEqual(publishSteps({ ...ready, publishing: false }, at), { at: "closed", why: "Publishing isn't open on gno.land yet. Your draft is kept." });
-  assert.deepEqual(publishSteps({ ...ready, rules: false }, at), { at: "rules", why: "This page's Builder is not up to date with the rules on gno.land, so it can't publish safely. Reload the page; if this stays, the site is being updated: try again in a few minutes. Your draft is kept." });
+  assert.deepEqual(publishSteps({ ...ready, rules: false }, at), { at: "rules", why: "This page's Builder and the rules on gno.land are not the same version, so it can't publish safely. Reload the page; if this stays, the site or the rules are being updated: try again later. Your draft is kept." });
   assert.equal(publishSteps({ ...ready, versions: null }, at).at, "unread");
   assert.equal(publishSteps({ ...ready, publishing: null }, at).at, "unread", "a read that failed is said, never waited on");
   assert.equal(publishSteps({ ...ready, rules: null }, at).at, "unread");
@@ -112,8 +112,8 @@ void test("publishSteps: open once every check holds; else the first that does n
   assert.deepEqual(publishSteps({ ...ready, name: "The name or the note looks like a web address." }, at), { at: "name", why: "The name or the note looks like a web address." });
   assert.equal(publishSteps({ ...ready, publishing: false, rules: false }, at).at, "closed", "closed first: nothing else matters then");
   // an account that cannot pay the bill: told before the wallet opens; a balance unread never waited on
-  const pay = { ...at, pay: { gas: 1e8, price: 0.001, deposit: 600_000, most: 760_000 } };
-  assert.deepEqual(publishSteps({ ...ready, funds: 500_000 }, pay), { at: "funds", why: "g1aaaaaa…aaaa holds 0.50 GNOT here; publishing takes up to 0.76. Add at least 0.25 GNOT to it, then check again." });
+  const pay = { ...at, pay: { gas: 1e8, price: 0.001, deposit: 600_000, most: 700_000 } };
+  assert.deepEqual(publishSteps({ ...ready, funds: 500_000 }, pay), { at: "funds", why: "g1aaaaaa…aaaa holds 0.50 GNOT here; publishing takes up to 0.70. Add at least 0.20 GNOT to it, then check again." });
   assert.equal(publishSteps({ ...ready, funds: 2_000_000 }, pay).at, "ready");
   assert.equal(publishSteps({ ...ready, funds: null }, pay).at, "ready", "the node can't say: not held back");
   assert.equal(publishSteps({ ...ready, funds: 500_000, name: "The name or the note looks like a web address." }, pay).at, "name", "the form's own first");
@@ -177,4 +177,17 @@ void test("parLine: the par explained from the rounds that proved it", () => {
   assert.equal(parLine(s(2, 2, 2), 5), "Holed in 2 everywhere: room to spare");
   assert.equal(parLine(s(3, 3), 3), "Holed in 3 everywhere: no room, make it at least 4", "a par the rounds do not allow (Publish refuses it too)");
   assert.equal(parLine([], 3), "");
+});
+
+void test("publishThenLand: an unclear Adena failure is checked on the chain, a clear one is not", async () => {
+  const fail = (maybe: boolean) => () => Promise.reject(Object.assign(new Error(maybe ? "timeout" : "Rejected"), { maybe }));
+  let read = 0;
+  const land = () => ((read += 1), Promise.resolve());
+  await publishThenLand(() => Promise.resolve({ hash: "h" }), land);
+  assert.equal(read, 1, "sent: the chain is read until it names the version");
+  await publishThenLand(fail(true), land);
+  assert.equal(read, 2, "Adena did not say nothing went: it may have landed, the chain says");
+  await assert.rejects(publishThenLand(fail(false), land), /Rejected/);
+  await assert.rejects(publishThenLand(() => Promise.reject(new Error("no Adena")), land), /no Adena/);
+  assert.equal(read, 2, "refused or cancelled: nothing to read");
 });

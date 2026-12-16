@@ -25,17 +25,17 @@ echo "== the realm's rows: each series' as the catalogue makes them, each row's 
 echo "== the gnomes' golden looks: every one drawn as it was" && npm run -s gnomes:looks
 echo "== the scene's golden: every course hole, stroke and palette piece built as it was" && npm run -s scene:looks
 
-# GNO_TOOLCHAIN is the folder of the onyx gno, gnokey and gnodev, built from a
-# gno checkout at the tag chain/onyx. GNO is the gno binary alone. Without one
+# GNO_TOOLCHAIN is the folder of mainnet's gno, gnokey and gnodev, built from a
+# gno checkout at the tag v1.8.1 (docs/development.md). GNO is the gno binary alone. Without one
 # the check fails; SKIP_GNO=1 checks the client alone, and says so.
-toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
+toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
 GNO=${GNO:-$toolchain/gno}
 skipped=""
 if [ "${SKIP_GNO:-}" = 1 ]; then
 	skipped=" (the Gno tests skipped: SKIP_GNO=1)"
 	echo "check.sh: SKIP_GNO=1: the Gno tests are skipped" >&2
 elif [ -x "$GNO" ]; then
-	echo "== gno test (onyx toolchain)"
+	echo "== gno test (the toolchain: mainnet's gno)"
 	(cd "$root" && GNOHOME=$toolchain/gnohome "$GNO" test ./gno.land/p/gnogolf/... ./gno.land/r/gnogolf/golf/... ./gno.land/r/gnogolf/store ./gno.land/r/gnogolf/gnomes)
 	echo "== the holes' fingerprints, and data/holes.txt (what publishdata.sh publishes) their data"
 	GNO=$GNO GNOHOME=$toolchain/gnohome "$root/scripts/holedata.sh" --check
@@ -52,7 +52,7 @@ elif [ -x "$GNO" ]; then
 	# the holes' par plans: the solver's, kept out of the public repo
 	[ -f "$root/private/botcheck/hole-bests.json" ] || skipped="$skipped (the wasm parity: random shots only, no par plans)"
 else
-	echo "check.sh: no onyx gno at $GNO. Build the toolchain there (docs/development.md, \"The toolchain\"), or set GNO_TOOLCHAIN (or GNO) to one; SKIP_GNO=1 checks the client alone." >&2
+	echo "check.sh: no gno at $GNO. Build the toolchain there (docs/development.md, \"The toolchain\"), or set GNO_TOOLCHAIN (or GNO) to one; SKIP_GNO=1 checks the client alone." >&2
 	exit 1
 fi
 

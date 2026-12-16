@@ -92,7 +92,7 @@ var me = author.Fit(&course.Simple{
 	// the flock: in the narrows and round the ring, at one perch a stroke in three
 	Pulses: []course.Pulse{
 		roost(0, v(23.5, 23.2), v(44.34, 35.07)),
-		roost(2, v(27.5, 23), v(35.14, 26.85)),
+		roost(2, v(27.5, 21.9), v(35.14, 26.85)),
 		roost(1, v(30.5, 20.6), v(56.83, 31.72)),
 	},
 	Course: &physics.Field{

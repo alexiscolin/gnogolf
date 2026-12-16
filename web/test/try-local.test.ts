@@ -99,8 +99,8 @@ void test("try-local close: the date set on the chain and in seed.env; no comman
 
 void test("try-local start: a failure once the cleanup is set (gnokey makes no seed phrase) is still a failure", async () => {
   const p = playground("http://127.0.0.1:1", "");
-  // the onyx toolchain, its gnokey saying nothing; no port taken, no tailnet
-  const onyx = path.join(p.dir, "cache/gno-toolchains/onyx");
+  // the toolchain (mainnet-v1.8.1), its gnokey saying nothing; no port taken, no tailnet
+  const onyx = path.join(p.dir, "cache/gno-toolchains/mainnet-v1.8.1");
   fs.mkdirSync(onyx, { recursive: true });
   for (const f of [path.join(onyx, "gnokey"), path.join(onyx, "gnodev"), path.join(p.dir, "bin/netstat"), path.join(p.dir, "bin/tailscale")]) fs.writeFileSync(f, "#!/bin/bash\n", { mode: 0o755 });
   fs.mkdirSync(path.join(p.dir, "web/node_modules"));

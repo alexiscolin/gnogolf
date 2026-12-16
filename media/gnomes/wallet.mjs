@@ -56,7 +56,7 @@ export async function fakeAdena(b, env, key) {
   await b.send("Page.addScriptToEvaluateOnNewDocument", { source: page });
   /** @type {string} */
   let mode = "";
-  /** @type {{ func: string, args: string[], send: string, ok: boolean, said: string }[]} */
+  /** @type {{ func: string, args: string[], send: string, maxDeposit: string, ok: boolean, said: string }[]} */
   const signed = [];
   /** One call signed by gnokey: Adena's answer. @param {any} tx */
   async function sign(tx) {
@@ -65,11 +65,12 @@ export async function fakeAdena(b, env, key) {
     if (!tx || tx.messages?.length !== 1 || tx.messages[0].type !== "/vm.m_call") return { status: "failure", code: 0, message: "the stand-in signs one /vm.m_call at a time" };
     const v = tx.messages[0].value;
     const args = ["maketx", "call", "-home", env.KH, "-pkgpath", v.pkg_path, "-func", v.func, ...v.args.flatMap((/** @type {string} */ a) => ["-args", a]),
-      ...(v.send ? ["-send", v.send] : []), "-gas-fee", `${tx.gasFee}ugnot`, "-gas-wanted", String(tx.gasWanted), "-max-deposit", "100000000ugnot",
+      ...(v.send ? ["-send", v.send] : []), "-gas-fee", `${tx.gasFee}ugnot`, "-gas-wanted", String(tx.gasWanted),
+      ...(v.max_deposit ? ["-max-deposit", v.max_deposit] : []), // the page's cap, as Adena sends it: none when it sets none
       "-remote", env.RPC.replace(/^http:\/\//, ""), "-chainid", env.CHAINID, "-broadcast", "-insecure-password-stdin", key];
     const out = String(await run(env.GNOKEY, args, env.PASS));
     const ok = /^OK!/m.test(out), said = (/(gnomes: [^"\n]*)/.exec(out) || [])[1] || (ok ? "" : out.trim().split("\n").slice(-3).join(" ").slice(0, 300));
-    signed.push({ func: v.func, args: v.args, send: v.send, ok, said });
+    signed.push({ func: v.func, args: v.args, send: v.send, maxDeposit: v.max_deposit || "", ok, said });
     if (!ok) return { status: "failure", code: 0, data: { error: { message: said } } };
     return { status: "success", data: { hash: (/TX HASH:\s*(\S+)/.exec(out) || [])[1] || "", height: Number((/HEIGHT:\s*(\d+)/.exec(out) || [])[1] || 0) } };
   }

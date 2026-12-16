@@ -3,7 +3,7 @@
 // catalogue (and the earned nine) drawn by the realm itself (svg.gno, run by
 // gno test), beside its 3D thumbnail (media/gnomes/thumbs/; the earned
 // drawn by the client's showcase): a score each, and contact sheets to look at.
-//   GNO=<onyx gno> DESIGNS=<the client's checkout> node media/gnomes/portrait/likeness.mjs [--out dir] [ids…]
+//   GNO=<the toolchain's gno> DESIGNS=<the client's checkout> node media/gnomes/portrait/likeness.mjs [--out dir] [ids…]
 // Writes to --out (default: a folder in the system's temp): sheet-NN.png
 // (60 pairs a page, the realm's left), legendaries.png (large), earned.png,
 // traits.png (each trait value alone on the Classic: the realm's, the
@@ -26,7 +26,7 @@ const args = process.argv.slice(2);
 const flag = (/** @type {string} */ k) => { const i = args.indexOf(k); return i >= 0 ? args.splice(i, 2)[1] : ""; };
 const out = path.resolve(flag("--out") || path.join(os.tmpdir(), "gnogolf-likeness"));
 const only = args.map(Number).filter(Boolean);
-const GNO = process.env.GNO || path.join(process.env.GNO_TOOLCHAIN || path.join(os.homedir(), ".cache/gno-toolchains/onyx"), "gno");
+const GNO = process.env.GNO || path.join(process.env.GNO_TOOLCHAIN || path.join(os.homedir(), ".cache/gno-toolchains/mainnet-v1.8.1"), "gno");
 
 /** @type {{ gnomes: { id: number, tier: string, name: string, traits: string, skin: object }[], earned: { kind: number, unlock: string, name: string, traits: string }[], vocab: Record<string, string[]> }} */
 const cat = JSON.parse(fs.readFileSync(path.join(DESIGNS, "data/gnomes.json"), "utf8"));

@@ -6,7 +6,7 @@ import type { Game, Snapshot } from "@/lib/engine";
 import { isTouch } from "@/lib/device";
 import { BYTE_PRICE, roundShots, wait, within } from "@/lib/chain";
 import type { HoleRow } from "@/lib/types";
-import { hasAdena, onOurNode, recordRound, chainSplit, readBack, replayDiffers, gasOf, roundGas, shortOf, depositBytes, nameBytes, NAME_GAS, PRICE, type Account, type SendError } from "@/lib/adena";
+import { hasAdena, onOurNode, recordRound, chainSplit, readBack, replayDiffers, gasOf, roundGas, shortOf, depositBytes, nameBytes, nameGas, PRICE, type Account, type SendError } from "@/lib/adena";
 import { cardKey, markOnChain, type Card } from "@/lib/card";
 import { messageOf, strokesWord } from "@/lib/words";
 import { saveOf, saveBy, costLine, roundOf, sentKey, type Rec, type SaveOf } from "@/lib/save";
@@ -56,6 +56,7 @@ export function useSave({ game, cfg, s, holedNow, allList, chainId, chainUp, acc
   const [ourNode, setOurNode] = useState<boolean | null>(null); // is Adena's active network this node?
   const [slowSign, setSlowSign] = useState(false); // Adena open for more than 10 s
   const [bytePrice, setBytePrice] = useState(BYTE_PRICE); // ugnot per stored byte
+  const [namePay, setNamePay] = useState<number | null>(0); // what Register asks, in ugnot (null: unread; the save reads it again as it signs)
   const [best, setBest] = useState<number | null>(null); // this player's best on this hole, in this round's mode (0: none; null: unknown)
   const saved = best == null ? null : best > 0;
   const [bestAsked, setBestAsked] = useState(""); // the hole and mode whose best was asked, answered or not
@@ -93,16 +94,18 @@ export function useSave({ game, cfg, s, holedNow, allList, chainId, chainUp, acc
   const typed = { check: nameCheck, set: setNameStem };
   const saveName = askName && nameStem && nameCheck.ready ? nameCheck.name : null;
   const nameReady = !askName || nameCheck.ready;
-  // the gas of every commit, the name included
-  const saveGas = toSave ? roundGas(toSave, toSave.shots.length) + (saveName ? NAME_GAS : 0) : 0;
   // No finish yet on the course in this mode: a dearer first save. A name's Claim seats every best of the player's.
   const firstOnCourse = !!onCourse && onCourse[saveMode] === 0;
   const bests = onCourse ? { ...onCourse, [saveMode]: onCourse[saveMode] + (saved === true ? 0 : 1) } : { assisted: 0, pro: 0, [saveMode]: 1 };
+  // what the name's Claim seats: unknown (its most) until the player's standings are read
+  const claimed = onCourse ? bests.assisted + bests.pro : null;
+  // the gas of every commit, the name included
+  const saveGas = toSave ? roundGas(toSave, toSave.shots.length) + (saveName ? nameGas(claimed) : 0) : 0;
   const saveDeposit = depositOf(saved, bytePrice, firstOnCourse, toSave ? toSave.strokes : 0) + (saveName ? nameBytes([bests.assisted, bests.pro]) * bytePrice : 0);
   const mainnet = networkOf((cfg && cfg.rpc) || "") === "mainnet"; // its GNOT is the real one
   // a round no better than the player's best there: the chain keeps the best
   const moot = !!(best && toSave && toSave.strokes >= best);
-  const costNow = toSave ? costLine(saveGas, gasPrice, saved, saveDeposit, !mainnet) + (moot ? `. Your best here is ${strokesWord(best || 0)}: this round would not change it` : "") : null;
+  const costNow = toSave ? costLine(saveGas, gasPrice, saved, saveDeposit, !mainnet) + (saveName && namePay ? `, and ${namePay / 1e6} ${mainnet ? "" : "test "}GNOT for the name` : "") + (moot ? `. Your best here is ${strokesWord(best || 0)}: this round would not change it` : "") : null;
   // a phone with no wallet cannot save here
   const phoneOnly = !account && isTouch() && !hasAdena();
   // saving is the win card's main action only while it would get somewhere
@@ -117,7 +120,7 @@ export function useSave({ game, cfg, s, holedNow, allList, chainId, chainUp, acc
   }, [holedNow, pushSave]);
   // the place the round would take on its board: none when it would not change the player's best
   const rankAt = moot ? 0 : nudge.at;
-  const lackNow = toSave && account && funds != null ? shortOf(saveGas, gasPrice, saveDeposit, funds) : null;
+  const lackNow = toSave && account && funds != null ? shortOf(saveGas, gasPrice, saveDeposit, funds, (saveName && namePay) || 0) : null;
   useEffect(() => {
     if (!waiting) return setSlowSign(false);
     const t = setTimeout(() => setSlowSign(true), 10000);
@@ -131,19 +134,31 @@ export function useSave({ game, cfg, s, holedNow, allList, chainId, chainUp, acc
     const c = game.current.chain;
     void within(c.gasPrice()).then(land(setGasPrice)).catch(() => {});
     void within(c.balance(account.address)).then(land(setFunds)).catch(() => live && setFunds(null));
-    void onOurNode(c.rpc).then(land(setOurNode));
     void within(c.storagePrice()).then(land(setBytePrice)).catch(() => {});
     // read again when a hole is won, and on coming back to the tab, from the faucet most likely
     const back = () => document.visibilityState === "visible" && void within(c.balance(account.address)).then(land(setFunds)).catch(() => {});
     document.addEventListener("visibilitychange", back);
     return () => ((live = false), document.removeEventListener("visibilitychange", back));
   }, [account, holedNow, chainUp, game]);
-  // A hole won: the chain's clock is read again for the save's countdown, and the gas price for a gnokey save.
+  // Adena's network against this page's chain (Adena's own answer, no RPC): asked again once the chain id is known and when a hole is won
+  useEffect(() => {
+    if (!account || !game.current) return;
+    let live = true;
+    void onOurNode(game.current.chain.rpc, chainId).then((v) => live && setOurNode(v));
+    return () => void (live = false);
+  }, [account, holedNow, chainUp, chainId, game]);
+  // what Register asks, read only once a name is asked with the save (kept as the params are; read fresh as it signs)
+  useEffect(() => {
+    if (!askName || !game.current) return;
+    let live = true;
+    void within(game.current.chain.namePrice()).then((v) => live && setNamePay(v)).catch(() => live && setNamePay(null));
+    return () => void (live = false);
+  }, [askName, game]);
+  // A hole won: the chain's clock is read again for the save's countdown. (The gas price: an account's read above;
+  // a gnokey paste reads it fresh as its panel opens, and a save after an "insufficient fee".)
   useEffect(() => {
     if (!holedNow || !game.current) return;
-    const c = game.current.chain;
-    c.sync().catch(() => {});
-    void within(c.gasPrice()).then(setGasPrice).catch(() => {});
+    game.current.chain.sync().catch(() => {});
   }, [holedNow, game]);
 
   // a step missing (no wallet, too few GNOT): the click opens the checklist, which saves from there
@@ -250,7 +265,7 @@ export function useSave({ game, cfg, s, holedNow, allList, chainId, chainUp, acc
       // A round of the player's left under way here: the first commit abandons it, or this one would go on from where it lies.
       const under = !!(await within(roundHere()));
       // the name typed on the card goes in the first signature, before the round
-      const named = name ? { registrar: await within(chain.nameReg()), name } : null;
+      const named = name ? { registrar: await within(chain.nameReg()), name, pay: await within(chain.namePrice(true)), bests: claimed, storage: await within(chain.storagePrice()).catch(() => BYTE_PRICE) } : null;
       at.parts = parts.length;
       said("sent");
       for (let k = 0; k < parts.length; k++) {
@@ -299,6 +314,8 @@ export function useSave({ game, cfg, s, holedNow, allList, chainId, chainUp, acc
       const cancelled = !!(err as SendError).cancelled, reason = cancelled ? undefined : failure(err);
       said(cancelled ? "cancelled" : "failed", reason);
       if (!cancelled) trackError("save", err, { ...at, reason });
+      // the price rose since it was read: the next try (and a gnokey paste) asks it again
+      if (/insufficient fee/i.test(messageOf(err))) void within(chain.gasPrice(true)).then(setGasPrice).catch(() => {});
       if (name && at.part <= 1) track("name_registered", { ok: false, via: "save", reason: cancelled ? "cancelled" : reason });
       land(cancelled ? null : { at: "refused", error: messageOf(err), stale: /weather .* is over|is not the current weather/.test(String((err as SendError).message)) });
     } finally {

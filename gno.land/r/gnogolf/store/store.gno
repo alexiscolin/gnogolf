@@ -118,11 +118,21 @@ func gate(cur realm) {
 	settle()
 }
 
+// onlyOwner lets the owner through, with no coins: store takes no payment,
+// and has no way to send coins on (the owner's calls and Accept refuse them;
+// the writer's and Ready come from a realm, never with an account's coins).
+// No helper of its own: one more function in store grew every write's
+// storage golden by 2 to 4 bytes.
 func onlyOwner(cur realm, what string) {
+	if cur.Previous().IsUserCall() && len(unsafe.OriginSend()) > 0 {
+		panic(errNoCoins)
+	}
 	if owner == "" || cur.Previous().Address() != owner {
 		panic("store: only the owner can " + what)
 	}
 }
+
+const errNoCoins = "store: store takes no coins: send nothing with a call"
 
 // Propose names the next writer, a realm's pkgpath under gno.land/r/. Only the
 // owner can; a new proposal replaces the last. Its delay starts when that
@@ -222,6 +232,9 @@ func Transfer(cur realm, to address) {
 
 // Accept takes the role offered.
 func Accept(cur realm) {
+	if cur.Previous().IsUserCall() && len(unsafe.OriginSend()) > 0 {
+		panic(errNoCoins)
+	}
 	if pending == "" || cur.Previous().Address() != pending {
 		panic("store: no transfer to you")
 	}

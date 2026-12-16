@@ -39,3 +39,6 @@ export const shopInRegion = (get?: (url: string) => Promise<Response>) =>
   (asked ||= readGeo(get).then((v) => (v === null && (asked = null), v)));
 /** Whether the shop shows at all: the build's (NEXT_PUBLIC_GNOMES) and a region that answered yes (null: not yet). */
 export const shopShown = (flag: boolean, region: boolean | null) => flag && region === true;
+/** What the shop screen shows for the region's answer: the sale on a clear yes alone; nothing of it while unanswered (undefined:
+ *  asked, null: could not be read, a Try again) or blocked. The game plays on meanwhile. */
+export const regionView = (region: boolean | null | undefined) => (region === true ? "open" : region === false ? "shut" : region === null ? "retry" : "wait");

@@ -43,6 +43,7 @@ const (
 	errShotTooHeavy = "golf: one shot on this hole could cost more than a transaction can replay"
 	errTooStormy    = "golf: in its dearest weather, a commit on this hole would leave too little room for a shot"
 	errUnknownHole  = "golf: unknown hole: "
+	errNoCoins      = "golf: golf takes no coins: send nothing with a call"
 )
 
 type entry struct {
@@ -193,12 +194,14 @@ func copiesOf(id string, m int) view { return view{"copies", id + " " + modeName
 
 // How near a round must be to a record already on the board, shot for shot,
 // to be that record sent again: a player's pull never lands this close to
-// another's, three shots running.
+// another's, three shots running. A shorter round is never one: two players
+// can send the same one or two shots honestly (the same rounded pull), and
+// checking it would cost every ace a walk of the board (docs/backlog-mainnet.md).
 const (
 	copyAngle = 0.05 // degrees, round the circle
 	copyPower = 0.02
-	copyMin   = 3    // shots: two people keying a short round send alike
-	copyDepth = 10   // the board's first page: the records worth copying
+	copyMin   = 3  // shots: two people keying a short round send alike
+	copyDepth = 10 // the board's first page: the records worth copying
 )
 
 // copyOf reports whether shots are a record of a board's first page (either
@@ -215,7 +218,7 @@ func copyOf(e *entry, p, shots string) bool {
 	}
 	pulled := false
 	for _, s := range mine {
-		if a, pw, _ := parseShot(s); !keyed(a, pw) {
+		if !keyed(s) {
 			pulled = true
 		}
 	}
@@ -240,9 +243,13 @@ func copyOf(e *entry, p, shots string) bool {
 	return false
 }
 
-// keyed is a shot a keyboard or a form sends: a whole degree, or a power on 0.5.
-func keyed(a, p float64) bool {
-	return math.Abs(a-math.Round(a)) < 1e-6 || math.Abs(p*2-math.Round(p*2)) < 1e-6
+// keyed is a shot a keyboard or a form sends: a whole degree, or a power on
+// 0.5. It reads the shot as stroke records it ("%.4f,%.4f,%d"), digits and
+// no float to parse: every finish asks it.
+func keyed(s string) bool {
+	i := strings.IndexByte(s, ',')
+	p := s[i+1 : i+1+strings.IndexByte(s[i+1:], ',')]
+	return strings.HasSuffix(s[:i], ".0000") || strings.HasSuffix(p, ".0000") || strings.HasSuffix(p, ".5000")
 }
 
 func alike(a, b []string) bool {
@@ -596,7 +603,7 @@ func drain(n int) {
 // holes still have players in them. Anyone can call it. A standing it
 // empties is kept at 0 holes (setRow): nothing is refunded to the caller.
 func Drain(cur realm, n int) int {
-	begin()
+	begin(cur)
 	if n < 1 {
 		n = 1
 	}
@@ -630,7 +637,7 @@ func counts(e *entry, m int, player string, was int) bool {
 // with no aim preview, so its rounds are pro rounds. It answers with where
 // the ball stopped, or the score if holed; PlayRoundAt commits many shots.
 func Launch(cur realm, hole string, angle, power float64) string {
-	begin()
+	begin(cur)
 	r := launchNow(cur, hole, angle, power)
 	flush(cur) // (only once it went through: a refusal writes nothing)
 	return r
@@ -682,7 +689,7 @@ func aim(from, cup physics.Vec2) (float64, float64) {
 // PlayRoundAt: a commit included after the weather turned is then played in
 // the weather its shots were chosen in.
 func PlayRound(cur realm, hole string, shots string) string {
-	begin()
+	begin(cur)
 	r := playRoundNow(cur, hole, shots)
 	flush(cur) // (only once it went through: a refusal writes nothing)
 	return r
@@ -706,7 +713,7 @@ func playRoundNow(cur realm, hole string, shots string) string {
 // fewer on a heavy hole: a commit past the work budget is refused with the
 // number of shots that fit, and the rest goes in the next commit.
 func PlayRoundAt(cur realm, hole string, shots string, period int64) string {
-	begin()
+	begin(cur)
 	r := playRoundAtNow(cur, hole, shots, period)
 	flush(cur) // (only once it went through: a refusal writes nothing)
 	return r
@@ -719,7 +726,7 @@ func playRoundAtNow(cur realm, hole string, shots string, period int64) string {
 // PlayRoundPro is PlayRoundAt for a round played in pro mode: the aim
 // preview cut short. It counts on the pro records and rankings only.
 func PlayRoundPro(cur realm, hole string, shots string, period int64) string {
-	begin()
+	begin(cur)
 	r := playRoundProNow(cur, hole, shots, period)
 	flush(cur) // (only once it went through: a refusal writes nothing)
 	return r
@@ -959,7 +966,7 @@ func (w *work) add(s physics.Shot) {
 // is not kept (its best is), so a new one needs no Reset. With no round under
 // way it does nothing, and says nothing.
 func Reset(cur realm, hole string) {
-	begin()
+	begin(cur)
 	resetNow(cur, hole)
 	flush(cur) // (only once it went through: a refusal writes nothing)
 }
@@ -1141,7 +1148,7 @@ func bestOfPlayer(e *entry, m int, p string) string {
 // It returns how many bests it seated, and refuses a caller with no gno.land
 // name. It reads the course's holes only, so it costs the same for everyone.
 func Claim(cur realm) int {
-	begin()
+	begin(cur)
 	r := claimNow(cur)
 	flush(cur) // (only once it went through: a refusal writes nothing)
 	return r
@@ -1169,6 +1176,68 @@ func claimNow(cur realm) int {
 		}
 		return false
 	})
+	return n
+}
+
+// ClaimHoles is Claim without its walk of the course: holes lists the current
+// course holes (exact ids, space-separated, ascending, once each) where the
+// caller holds a best, and it seats those, as Claim would. The list must be
+// complete: the caller's standing counts, per mode, the bests on the current
+// holes and on the archived ones the drain has not taken out yet, and a list
+// that falls short of it is refused. Same refusal with no name.
+func ClaimHoles(cur realm, holes string) int {
+	begin(cur)
+	r := claimHolesNow(cur, holes)
+	flush(cur) // (only once it went through: a refusal writes nothing)
+	return r
+}
+
+func claimHolesNow(cur realm, holes string) int {
+	p := cur.Previous().Address().String()
+	if !named(p) {
+		panic("golf: take a gno.land name first: only named players are ranked")
+	}
+	// what the standing counts and the list must account for (counts): the
+	// archived holes still counting p are taken off first
+	var left [modes]int
+	for m := 0; m < modes; m++ {
+		if v, ok := totals[m].Get(p); ok {
+			left[m] = decodeRow(v).holes
+		}
+	}
+	for _, id := range archiving() {
+		e := find(id)
+		for m := 0; m < modes; m++ {
+			if !e.out.done[m] && p >= e.out.from[m] && e.bests(m).Has(p) && !e.copies(m).Has(p) && !e.fresh(m).Has(p) {
+				left[m]--
+			}
+		}
+	}
+	n, prev := 0, ""
+	for _, id := range strings.Fields(holes) {
+		if id <= prev {
+			panic("golf: list the holes ascending, once each")
+		}
+		prev = id
+		e := find(id)
+		if e == nil || !e.official || e.next != "" {
+			panic("golf: " + id + " is not a current course hole")
+		}
+		seated := false
+		for m := 0; m < modes; m++ {
+			if best, ok := e.bests(m).Get(p); ok && !e.copies(m).Has(p) {
+				seat(e, m, p, best)
+				n, seated = n+1, true
+				left[m]--
+			}
+		}
+		if seated {
+			saveEntry(e) // (its record may be theirs now)
+		}
+	}
+	if left[assisted] != 0 || left[pro] != 0 {
+		panic("golf: the list misses course holes where you hold a best (Claim walks them all)")
+	}
 	return n
 }
 
@@ -1268,7 +1337,8 @@ func cleanName(n string) string {
 // characters: no control, format (Cf: bidi, zero-width, tags) or nonspacing
 // (Mn: stacked accents, variation selectors) characters, no blank-looking
 // ones, nothing that ends a markdown table cell or opens a link, a tag, an
-// HTML entity, a strikethrough, a mention or an email link.
+// HTML entity, a strikethrough, a mention, an email link or a formula ($…$,
+// which gnoweb draws as math).
 func cleanText(n string, max int) string {
 	b := make([]rune, 0, max)
 	for _, c := range n {
@@ -1289,7 +1359,7 @@ func cleanText(n string, max int) string {
 		case !unicode.IsPrint(c) && c != ' ':
 			// what Go would print escaped (\U…), which JSON readers refuse
 			continue
-		case strings.ContainsRune("|[]<>`*_#\\&~@", c):
+		case strings.ContainsRune("|[]<>`*_#\\&~@$", c):
 			continue
 		}
 		b = append(b, c)

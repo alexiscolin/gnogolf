@@ -4,7 +4,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
-  makeChain, errorKind, undeclared, isAddress, isHoleId, isSlug, safeEndpoint, pullShot, shotOf, roundShots, RULES, REALM_PATH, pkgsPath, storePath, isRealmPath, DEFAULT_RPC, BYTE_PRICE, landed,
+  makeChain, errorKind, undeclared, isAddress, isHoleId, isSlug, safeEndpoint, pullShot, shotOf, roundShots, RULES, REALM_PATH, pkgsPath, storePath, isRealmPath, DEFAULT_RPC, BYTE_PRICE, landed, retryIn, NAME_PRICE_UNREAD,
 } from "../lib/chain.ts";
 
 // What a Tendermint node answers, built by hand: no fixture files, since
@@ -228,6 +228,18 @@ test("gasPrice divides price by gas", async () => {
     return okReply(JSON.stringify({ price: "1000ugnot", gas: 1000000 }));
   });
   assert.equal(await chain.gasPrice(), 0.001);
+});
+
+test("gasPrice: kept between reads, read again when asked fresh (a price risen since refuses a gnokey fee)", async () => {
+  const chain = makeChain();
+  let price = 1000, reads = 0;
+  setFetch(() => (reads++, okReply(JSON.stringify({ price: `${price}ugnot`, gas: 1000000 }))));
+  assert.equal(await chain.gasPrice(), 0.001);
+  price = 3000;
+  assert.equal(await chain.gasPrice(), 0.001);
+  assert.equal(reads, 1);
+  assert.equal(await chain.gasPrice(true), 0.003);
+  assert.equal(await chain.gasPrice(), 0.003);
 });
 
 test("an unreadable gas price is the chain's answer refused, tagged like every other", async () => {
@@ -1112,4 +1124,45 @@ test("savedOn: one read of the rounds saved on holes (each player's best a mode,
     rows: [{ id, mode: "assisted", player: ADDR2, strokes: 3, period: 5969251 }, { id, mode: "pro", player: ADDR3, strokes: 2, period: 7 }],
     more: new Set([id]),
   });
+});
+
+test("namePrice reads the registrar's registerPrice; unread it throws (never a 0 Register would refuse, fee paid); 0 with no registrar", async () => {
+  setFetch((url) => (decoded(url).expr === "gno.land/r/sys/namereg/v0.registerPrice" ? rawReply("(1000000 int64)") : rawReply("(false bool)")));
+  assert.equal(await makeChain().namePrice(), 1_000_000);
+  setFetch((url) => (decoded(url).expr.endsWith(".registerPrice") ? refusedReply("name not declared: registerPrice") : rawReply("(false bool)")));
+  await assert.rejects(makeChain().namePrice(), { message: NAME_PRICE_UNREAD });
+  setFetch((url) => (decoded(url).expr.endsWith(".registerPrice") ? rawReply("(12 int)") : rawReply("(false bool)")));
+  await assert.rejects(makeChain().namePrice(), { message: NAME_PRICE_UNREAD });
+  setFetch(() => refusedReply("panic: unknown realm"));
+  assert.equal(await makeChain().namePrice(), 0);
+});
+
+test("namePrice: kept as the params are (a win card reads it every hole), read again when asked fresh (as a name is signed)", async () => {
+  const chain = makeChain();
+  let price = 0, reads = 0;
+  setFetch((url) => (decoded(url).expr.endsWith(".registerPrice") ? (reads++, rawReply(`(${price} int64)`)) : rawReply("(false bool)")));
+  assert.equal(await chain.namePrice(), 0);
+  price = 5;
+  assert.equal(await chain.namePrice(), 0);
+  assert.equal(reads, 1, "one read within the TTL");
+  assert.equal(await chain.namePrice(true), 5);
+  assert.equal(reads, 2);
+  // an unread price is not kept: the next ask reads again
+  setFetch((url) => (decoded(url).expr.endsWith(".registerPrice") ? (reads++, rawReply("nope")) : rawReply("(false bool)")));
+  await assert.rejects(chain.namePrice(true), { message: NAME_PRICE_UNREAD });
+  await assert.rejects(chain.namePrice(), { message: NAME_PRICE_UNREAD });
+  assert.equal(reads, 4);
+});
+
+test("a realm not live on the chain (not deployed, or parked) is refused in words: package not found, with its path", async () => {
+  setFetch(() => refusedReply("--= Error =--\nData: vm.InvalidPkgPathError{abciError:vm.abciError{}}\nMsg Traces:\n    0  /gnoroot/gno.land/pkg/sdk/vm/errors.go:89 - package not found: gno.land/r/gnogolf/golf/v2\nStack Trace:\n"));
+  await assert.rejects(makeChain().period(), (e) => {
+    assert.equal((e as Error).message, "package not found: gno.land/r/gnogolf/golf/v2");
+    assert.equal(errorKind(e), "chain");
+    return true;
+  });
+});
+
+test("retryIn: a start that failed is tried again in 10 s, then 30 s, then every 5 minutes, not every 10 s forever", () => {
+  assert.deepEqual([0, 1, 2, 3, 50].map(retryIn), [10, 30, 300, 300, 300]);
 });

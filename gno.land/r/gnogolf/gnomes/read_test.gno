@@ -15,8 +15,8 @@ func TestCollectionSaysWhatTheMintPageShows(cur realm, t *testing.T) {
 	fresh(t, cur)
 	s := sales[0]
 	uassert.Equal(t,
-		`{"version":1,"open":true,"earnedOpen":true,"closesAt":`+itoa(closeAt)+`,"owner":"`+deployer.String()+`","treasury":"`+deployer.String()+
-			`","pendingTreasury":"","site":"","royaltyBps":500,`+
+		`{"version":1,"open":true,"earnedOpen":false,"closesAt":`+itoa(closeAt)+`,"owner":"`+deployer.String()+`","treasury":"`+deployer.String()+
+			`","pendingTreasury":"","site":"`+testSite+`","royaltyBps":500,`+
 			`"tiers":[{"name":"common","price":36000000,"cap":10,"playerCap":3,"sold":0},`+
 			`{"name":"rare","price":72000000,"cap":5,"playerCap":2,"sold":0},`+
 			`{"name":"epic","price":336000000,"cap":2,"playerCap":1,"sold":0},`+
@@ -32,7 +32,7 @@ func TestGnomeSaysWhoOwnsItAndItsPrice(cur realm, t *testing.T) {
 	id := common()
 	row := func(owner string, sold bool) string {
 		return `{"version":1,"id":"` + itoa(id) + `","series":"genesis","name":"Gnome ` + itoa(id) +
-			`","tier":"common","traits":"v0.` + itoa(id) + `","owner":"` + owner + `","price":36000000,"sold":` + strconv.FormatBool(sold) + `,"closed":false}`
+			`","tier":"common","traits":"` + lookFor(id, 0) + `","owner":"` + owner + `","price":36000000,"sold":` + strconv.FormatBool(sold) + `,"closed":false}`
 	}
 	uassert.Equal(t, row("", false), Gnome(itoa(id)))
 	testing.SetRealm(asUser(alice, ugnot(priceOf(id))))
@@ -103,4 +103,26 @@ func countRows(s string) int { return strings.Count(s, `{"id":`) }
 func TestReadsAreBounded(t *testing.T) {
 	urequire.True(t, pageSize <= 100)
 	urequire.True(t, maxPlayers <= 50)
+}
+
+// Each series counts its own sold ids, kept as it sells (a series' rows are
+// read only for its own gnomes): a burn does not unsell one, and the counts
+// match the gallery's bitmap.
+func TestEachSeriesCountsItsOwnSold(cur realm, t *testing.T) {
+	fresh(t, cur)
+	testing.SetRealm(asUser(deployer, nil))
+	AddSeries(cross(cur), "winter", placeholderRows(721, [len(tiers)]int64{3}))
+	OpenSale(cross(cur), "winter", now(), 0)
+	testing.SetRealm(asUser(alice, ugnot(priceOf(1)+priceOf(2))))
+	Buy(cross(cur), "1,2")
+	testing.SetRealm(asUser(alice, ugnot(priceOf(722))))
+	Buy(cross(cur), "722")
+	testing.SetRealm(asUser(alice, nil))
+	Burn(cross(cur), "2")
+	c := Collection()
+	uassert.True(t, strings.Contains(c, `{"name":"genesis","first":1,"last":720,"sold":2,`), c)
+	uassert.True(t, strings.Contains(c, `{"name":"winter","first":721,"last":723,"sold":1,`), c)
+	uassert.True(t, strings.Contains(Render(""), "| winter | 721–723 |"), "the sale's table")
+	uassert.True(t, strings.Contains(Render(""), "1 of 3 |"))
+	uassert.True(t, strings.Contains(Render(""), "2 of 720 |"))
 }

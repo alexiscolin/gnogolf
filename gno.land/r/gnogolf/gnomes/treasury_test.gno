@@ -1,6 +1,8 @@
 package gnomes
 
 import (
+	"chain"
+	"chain/banker"
 	"strings"
 	"testing"
 
@@ -84,6 +86,8 @@ func TestAnOfferToTheTreasuryInPlaceCancels(cur realm, t *testing.T) {
 // no money, and the new owner moves the treasury in the same two steps.
 func TestAnOwnerHandoverLeavesTheTreasury(cur realm, t *testing.T) {
 	fresh(t, cur)
+	testing.SetRealm(asUser(alice, ugnot(priceOf(1))))
+	Buy(cross(cur), "1")
 	testing.SetRealm(asUser(deployer, nil))
 	Transfer(cross(cur), alice)
 	testing.SetRealm(asUser(alice, nil))
@@ -109,7 +113,17 @@ func TestTheSweepPaysTheTreasury(cur realm, t *testing.T) {
 	testing.IssueCoins(selfAddr, ugnot(7))
 	before, held := balance(vault), balance(selfAddr)
 	testing.SetRealm(asUser(deployer, nil))
-	Sweep(cross(cur))
+	Sweep(cross(cur), "ugnot")
 	uassert.Equal(t, before+held, balance(vault))
 	uassert.Equal(t, int64(0), balance(selfAddr))
+
+	// any denom: a stray of another coin would otherwise stay in the realm for good
+	testing.IssueCoins(selfAddr, chain.Coins{{"ufoo", 5}})
+	bank := banker.NewReadonlyBanker()
+	Sweep(cross(cur), "ufoo")
+	uassert.Equal(t, int64(5), bank.GetCoin(vault, "ufoo"))
+	uassert.Equal(t, int64(0), bank.GetCoin(selfAddr, "ufoo"))
+	Sweep(cross(cur), "ubar") // none held: nothing to do
+	testing.SetRealm(asUser(alice, nil))
+	urequire.AbortsContains(t, cur, "only the owner", func() { Sweep(cross(cur), "ufoo") })
 }

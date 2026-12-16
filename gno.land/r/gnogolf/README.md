@@ -19,7 +19,7 @@ Start with `golf/v2/golf.gno`, from its package comment down. A realm's
 `z_*_filetest.gno` hold its gas and storage goldens. From the repo's root
 ([the toolchain](../../../docs/development.md#the-toolchain)):
 ```sh
-t=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
+t=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
 GNOHOME=$t/gnohome $t/gno test ./gno.land/r/gnogolf/store   # one realm
 scripts/holedata.sh   # after a change to a hole: data/holes.txt, made again
 ```

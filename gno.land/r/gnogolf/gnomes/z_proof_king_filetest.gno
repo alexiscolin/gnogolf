@@ -13,9 +13,10 @@ import (
 // z_proof_seed's cups, then Proof("king"): the four classic cups read
 // whole, 72 slots, a best in each mode a slot and each par. The difference
 // of the two files' gas (the two `// Gas:` goldens) is the King's proof, the
-// heaviest MintEarned makes: 44.3M on the onyx toolchain, this file's
+// heaviest MintEarned makes: 44.3M with gno v1.8.1 (mainnet's), this file's
 // loading of gnomes included, of the order of golf's Claim (70.2M). The e2e
-// run sends MintEarned with 200M.
+// run sends MintEarned with 200M. The earned gnomes are closed (as at
+// deploy): Proof reads the cups all the same and says "paused".
 func f(s string) string { return strconv.Itoa(len(s)) + ":" + s }
 
 func main(cur realm) {
@@ -43,7 +44,7 @@ func main(cur realm) {
 }
 
 // Output:
-// {"version":1,"kind":"king","player":"g1dd5kue6lta047h6lta047h6lta047h6l9pfacj","ok":true,"minted":"","holes":72,"finished":72,"strokes":216,"par":216,"missing":[]}
+// {"version":1,"kind":"king","player":"g1dd5kue6lta047h6lta047h6lta047h6l9pfacj","ok":true,"minted":"","holes":72,"finished":72,"strokes":216,"par":216,"missing":[],"reason":"paused"}
 
 // Gas:
-// 112451606
+// 112711437

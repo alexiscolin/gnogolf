@@ -107,6 +107,7 @@ func TestTheCloseDateReads(t *testing.T) {
 // date later; from that date its unsold gnomes are closed.
 func TestTheGenesisSellsWithNoCloseSet(cur realm, t *testing.T) {
 	setUp(0, cur, deployer)
+	ready()
 	testing.SetRealm(asUser(deployer, nil))
 	SetMintOpen(cross(cur), true)
 	uassert.True(t, MintOpen(), "nothing published, no date: the switch is the owner's")
@@ -143,6 +144,7 @@ func TestTheGenesisSellsWithNoCloseSet(cur realm, t *testing.T) {
 // With a date set, the genesis's sale does not start at or after it.
 func TestTheGenesisSaleStartsBeforeAClose(cur realm, t *testing.T) {
 	setUp(0, cur, deployer)
+	ready()
 	testing.SetRealm(asUser(deployer, nil))
 	urequire.NoError(t, addSeries(genesisName, placeholderGenesis()))
 	at := now() + closeNotice

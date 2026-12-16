@@ -27,6 +27,10 @@ import {
   gnokeyName,
   gnokeyClaim,
   gnokeyTip,
+  claimGas,
+  claimDeposit,
+  nameBytes,
+  nameGas,
   holedIn,
   readBack,
   depositBytes,
@@ -36,6 +40,15 @@ import {
   publishHole,
   publishArgs,
   gnokeyCall,
+  simTx,
+  simResult,
+  simGas,
+  simAsk,
+  claimAsk,
+  saveCalls,
+  saveSims,
+  outOfGas,
+  adenaName,
 } from "../lib/adena.ts";
 import type { HoleState, SimulateRound, Vec2 } from "../lib/types.ts";
 import { execFileSync } from "node:child_process";
@@ -92,6 +105,12 @@ function fakeAdena(script: {
   };
   return { a: raw as unknown as Adena, calls };
 }
+
+test("adenaName: a chain as Adena lists it, by its network name; another network by its id", () => {
+  assert.equal(adenaName("gnoland-1"), "Mainnet (gnoland-1)");
+  assert.equal(adenaName("onyx-1"), "Onyx (onyx-1)");
+  assert.equal(adenaName("dev"), "dev");
+});
 
 test("hasAdena: true only with a window.adena", () => {
   setWindow(undefined);
@@ -270,19 +289,124 @@ test("ensureNetwork: the retried switch still failing names the RPC to remove in
   });
 });
 
-test("ensureNetwork: switched, but to the wrong RPC under the right chain id", async () => {
-  const { a } = fakeAdena({
+// Adena's own gnoland-1 and onyx-1 networks are on onbloc's RPCs (adena-wallet resources/chains/chains.json), not the page's
+const ONBLOC = "https://rpc.onbloc.xyz:443";
+/** Runs f as the local playground (scripts/try-local.sh) builds it. */
+async function playground(f: () => Promise<void>) {
+  process.env.NEXT_PUBLIC_PLAYGROUND = "1";
+  try {
+    await f();
+  } finally {
+    delete process.env.NEXT_PUBLIC_PLAYGROUND;
+  }
+}
+
+test("ensureNetwork: this chain on another node (Adena's built-in mainnet) is taken as it is: no switch, no AddNetwork", async () => {
+  const { a, calls } = fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: CHAIN, rpcUrl: ONBLOC } }) });
+  setWindow({ adena: a });
+  await recordRound(roundArgs());
+  assert.deepEqual(calls.map((c) => c.name), ["GetNetwork", "DoContract"]);
+});
+
+test("ensureNetwork: switched onto this chain on another node: signed there", async () => {
+  const { a, calls } = fakeAdena({
     hasGetNetwork: true,
-    GetNetwork: (i) => (i === 0 ? { status: "success", data: { chainId: "other", rpcUrl: RPC } } : { status: "success", data: { chainId: CHAIN, rpcUrl: "http://elsewhere:9999" } }),
-    SwitchNetwork: () => ({ status: "success" }),
+    GetNetwork: (i) => ({ status: "success", data: i === 0 ? { chainId: "other", rpcUrl: RPC } : { chainId: CHAIN, rpcUrl: ONBLOC } }),
   });
   setWindow({ adena: a });
-  await assert.rejects(() => recordRound(roundArgs()), (e: unknown) => {
-    assert.ok(e instanceof Error);
-    assert.match(e.message, /Adena switched to/);
-    assert.match(e.message, /http:\/\/elsewhere:9999/);
-    return true;
+  await recordRound(roundArgs());
+  assert.deepEqual(calls.map((c) => c.name), ["GetNetwork", "SwitchNetwork", "GetNetwork", "DoContract"]);
+});
+
+test("ensureNetwork: a switch Adena calls redundant (it is on this chain already) adds nothing", async () => {
+  const { a, calls } = fakeAdena({ SwitchNetwork: () => ({ status: "failure", type: "REDUNDANT_CHANGE_REQUEST" }) });
+  setWindow({ adena: a });
+  await recordRound(roundArgs());
+  assert.deepEqual(calls.map((c) => c.name), ["SwitchNetwork", "DoContract"]);
+});
+
+test("ensureNetwork: a switch the player refused says so, and adds no network", async () => {
+  const { a, calls } = fakeAdena({
+    hasGetNetwork: true,
+    GetNetwork: () => ({ status: "success", data: { chainId: "other", rpcUrl: RPC } }),
+    SwitchNetwork: () => ({ status: "failure", type: "SWITCH_NETWORK_REJECTED", code: 4000 }),
   });
+  setWindow({ adena: a });
+  await assert.rejects(() => recordRound(roundArgs()), /Cancelled in Adena/);
+  assert.deepEqual(calls.map((c) => c.name), ["GetNetwork", "SwitchNetwork"]);
+});
+
+test("ensureNetwork: still on another chain after the switch: says which", async () => {
+  const { a } = fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: "other", rpcUrl: RPC } }) });
+  setWindow({ adena: a });
+  await assert.rejects(() => recordRound(roundArgs()), /still on “other”/);
+});
+
+test("ensureNetwork: in the playground, switched but to the wrong RPC under the right chain id (Adena's own dev node)", async () => {
+  await playground(async () => {
+    const { a } = fakeAdena({
+      hasGetNetwork: true,
+      GetNetwork: (i) => (i === 0 ? { status: "success", data: { chainId: "other", rpcUrl: RPC } } : { status: "success", data: { chainId: CHAIN, rpcUrl: "http://elsewhere:9999" } }),
+      SwitchNetwork: () => ({ status: "success" }),
+    });
+    setWindow({ adena: a });
+    await assert.rejects(() => recordRound(roundArgs()), (e: unknown) => {
+      assert.ok(e instanceof Error);
+      assert.match(e.message, /Adena switched to/);
+      assert.match(e.message, /http:\/\/elsewhere:9999/);
+      return true;
+    });
+  });
+});
+
+test("onOurNode: with the chain id, any node of this chain is ours (the playground's excepted); another chain is not", async () => {
+  setWindow({ adena: fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: CHAIN, rpcUrl: ONBLOC } }) }).a });
+  assert.equal(await onOurNode(RPC, CHAIN), true);
+  assert.equal(await onOurNode(RPC, "chain-b"), false);
+  await playground(async () => assert.equal(await onOurNode(RPC, CHAIN), false));
+  setWindow({ adena: fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: CHAIN, rpcUrl: RPC } }) }).a });
+  await playground(async () => assert.equal(await onOurNode(RPC, CHAIN), true));
+});
+
+test("send: the transaction is pinned to this chain on Adena's own RPC for it, as Adena reported it (Adena 1.24 signs on the network active when the popup shows)", async () => {
+  const info = (calls: { name: string; args: unknown[] }[]) => (calls.find((c) => c.name === "DoContract")!.args[0] as { networkInfo?: unknown }).networkInfo;
+  // on Adena's own node of this chain: pinned there, the RPC string untouched, so Adena does not move
+  let f = fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: CHAIN, rpcUrl: ONBLOC + "/" } }) });
+  setWindow({ adena: f.a });
+  await recordRound(roundArgs());
+  assert.deepEqual(info(f.calls), { chainId: CHAIN, rpcUrl: ONBLOC + "/" });
+  // switched there first: pinned on where it landed
+  f = fakeAdena({ hasGetNetwork: true, GetNetwork: (i) => ({ status: "success", data: i === 0 ? { chainId: "other", rpcUrl: RPC } : { chainId: CHAIN, rpcUrl: ONBLOC } }) });
+  setWindow({ adena: f.a });
+  await sendTip({ from: ADDR, to: ADDR, gnot: 1, price: 0.001, chainId: CHAIN, rpc: RPC });
+  assert.deepEqual(info(f.calls), { chainId: CHAIN, rpcUrl: ONBLOC });
+  // the playground: the page's own node, Adena's "dev" being another
+  await playground(async () => {
+    f = fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: CHAIN, rpcUrl: RPC + "/" } }) });
+    setWindow({ adena: f.a });
+    await recordRound(roundArgs());
+    assert.deepEqual(info(f.calls), { chainId: CHAIN, rpcUrl: RPC });
+  });
+  // Adena gives no RPC: nothing to pin on without moving it
+  f = fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: CHAIN } }) });
+  setWindow({ adena: f.a });
+  await recordRound(roundArgs());
+  assert.equal(info(f.calls), undefined);
+});
+
+test("connect/onOurNode: with the page's chain id unknown, Adena's own chain id is not taken as ours: only the page's very node is", async () => {
+  const { a } = fakeAdena({
+    GetAccount: () => ({ status: "success", data: { address: ADDR, chainId: "other" } }),
+    hasGetNetwork: true,
+    GetNetwork: () => ({ status: "success", data: { chainId: "other", rpcUrl: ONBLOC } }),
+  });
+  setWindow({ adena: a });
+  assert.equal((await connect({ chainId: null, rpc: RPC })).rpcOk, false);
+  // no RPC from Adena either: closed, not "cannot say"
+  setWindow({ adena: fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: "other" } }) }).a });
+  assert.equal(await onOurNode(RPC, null), false);
+  setWindow({ adena: fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: "other", rpcUrl: RPC } }) }).a });
+  assert.equal(await onOurNode(RPC, null), true);
 });
 
 test("connect: not installed", async () => {
@@ -508,9 +632,9 @@ test("recordRound: PlayRound alone for a fresh, period-less, assisted round (a h
     ["PlayRound"],
   );
   assert.deepEqual(tx.messages[0].value.args, ["garden/7", "1,1;2,2"]);
-  assert.deepEqual(tx.networkInfo, { chainId: CHAIN, rpcUrl: RPC }); // the network the tx is signed for
+  assert.equal(tx.networkInfo, undefined); // Adena signs on its own node of this chain (ensureNetwork put it there)
   assert.equal(tx.gasWanted, 1_900_000_000); // no gas given: MAX_GAS
-  assert.equal(tx.gasFee, Math.ceil(1_900_000_000 * 0.001 * 1.5));
+  assert.equal(tx.gasFee, Math.ceil(1_900_000_000 * 0.001));
 });
 
 test("publishHole: one PublishMine of slug, data and note as given (no shell: the note untouched), its deposit capped at the bill's", async () => {
@@ -540,11 +664,12 @@ test("gnokeyCall: a storage deposit capped when one is given, none otherwise", (
 test("recordRound: a name taken in the same signature, Register first and Claim last, their gas added", async () => {
   const { a, calls } = fakeAdena();
   setWindow({ adena: a });
-  await recordRound(roundArgs({ shots: ["1,1"], gas: 100_000_000, named: { registrar: "gno.land/r/sys/namereg/v0", name: "nym-golfer482" } }));
+  await recordRound(roundArgs({ shots: ["1,1"], gas: 100_000_000, named: { registrar: "gno.land/r/sys/namereg/v0", name: "nym-golfer482", bests: 3 } }));
   const tx = calls.find((c) => c.name === "DoContract")!.args[0] as { messages: { value: { pkg_path: string; func: string; args: string[] } }[]; gasWanted: number };
   assert.deepEqual(tx.messages.map((m) => [m.value.pkg_path, m.value.func]), [["gno.land/r/sys/namereg/v0", "Register"], [REALM, "PlayRound"], [REALM, "Claim"]]);
   assert.deepEqual(tx.messages[0].value.args, ["nym-golfer482"]);
-  assert.equal(tx.gasWanted, 100_000_000 + 60_000_000 + 850_000_000);
+  assert.equal(tx.gasWanted, 100_000_000 + 70_000_000 + 230_000_000, "Register's, and Claim's for 3 bests");
+  assert.equal((tx.messages[2].value as { max_deposit?: string }).max_deposit, `${claimDeposit(3)}ugnot`, "the Claim's deposit capped");
 });
 
 test("recordRound: reset abandons a round left under way, Reset then PlayRound in one transaction", async () => {
@@ -563,14 +688,22 @@ test("recordRound: a period sends PlayRoundAt", async () => {
   assert.deepEqual(tx.messages[0].value, { caller: ADDR, send: "", pkg_path: REALM, func: "PlayRoundAt", args: ["garden/7", "1,1", "5"] });
 });
 
-test("recordRound: mode=pro sends PlayRoundPro, and networkInfo is pinned when chainId+rpc are given", async () => {
+test("recordRound: mode=pro sends PlayRoundPro; networkInfo is pinned in the playground alone", async () => {
   const { a, calls } = fakeAdena();
   setWindow({ adena: a });
   await recordRound(roundArgs({ mode: "pro", period: 3 }));
   const tx = calls.find((c) => c.name === "DoContract")!.args[0] as { messages: { value: { func: string; args: string[] } }[]; networkInfo?: { chainId: string; rpcUrl: string } };
   assert.deepEqual(tx.messages[0].value.args, ["garden/7", "1,1", "3"]);
   assert.equal(tx.messages[0].value.func, "PlayRoundPro");
-  assert.deepEqual(tx.networkInfo, { chainId: CHAIN, rpcUrl: RPC });
+  assert.equal(tx.networkInfo, undefined);
+
+  await playground(async () => {
+    const { a, calls } = fakeAdena();
+    setWindow({ adena: a });
+    await recordRound(roundArgs({ mode: "pro", period: 3 }));
+    const tx = calls.find((c) => c.name === "DoContract")!.args[0] as { networkInfo?: unknown };
+    assert.deepEqual(tx.networkInfo, { chainId: CHAIN, rpcUrl: RPC });
+  });
 });
 
 test("recordRound: a pro round without a period cannot be saved, and nothing is sent", async () => {
@@ -586,16 +719,16 @@ test("recordRound: gas is capped at MAX_GAS, and the fee follows it", async () =
   await recordRound(roundArgs({ gas: 5_000_000_000 }));
   const tx = calls.find((c) => c.name === "DoContract")!.args[0] as { gasWanted: number; gasFee: number };
   assert.equal(tx.gasWanted, 1_900_000_000);
-  assert.equal(tx.gasFee, Math.ceil(1_900_000_000 * 0.001 * 1.5));
+  assert.equal(tx.gasFee, Math.ceil(1_900_000_000 * 0.001));
 });
 
-test("recordRound: an ordinary gas figure and price set the fee (gas * price * 1.5, rounded up)", async () => {
+test("recordRound: an ordinary gas figure and price set the fee (gas * price, rounded up)", async () => {
   const { a, calls } = fakeAdena();
   setWindow({ adena: a });
   await recordRound(roundArgs({ gas: 1000, price: 0.001 }));
   const tx = calls.find((c) => c.name === "DoContract")!.args[0] as { gasWanted: number; gasFee: number };
   assert.equal(tx.gasWanted, 1000);
-  assert.equal(tx.gasFee, 2); // ceil(1000 * 0.001 * 1.5) = ceil(1.5)
+  assert.equal(tx.gasFee, 1); // ceil(1000 * 0.001), no margin: the chain keeps the whole fee
 });
 
 test("recordRound: cancelled in Adena is flagged; a refused (chain) error is not", async () => {
@@ -666,7 +799,7 @@ test("why(): an error of null falls back to the chain's log, not a TypeError", a
   await assert.rejects(() => recordRound(roundArgs()), (e: Error) => e.message === "chain boom");
 });
 
-test("registerName: Register then Claim in one transaction, gas = REGISTER_GAS + CLAIM_GAS", async () => {
+test("registerName: Register then Claim in one transaction, gas = Register's + Claim's for the bests it seats", async () => {
   const { a, calls } = fakeAdena();
   setWindow({ adena: a });
   await registerName({ address: ADDR, registrar: "gno.land/r/sys/namereg/v0", realm: REALM, name: "nym", rpc: RPC, chainId: CHAIN });
@@ -675,7 +808,12 @@ test("registerName: Register then Claim in one transaction, gas = REGISTER_GAS +
     tx.messages.map((m) => [m.value.pkg_path, m.value.func, m.value.args]),
     [["gno.land/r/sys/namereg/v0", "Register", ["nym"]], [REALM, "Claim", []]],
   );
-  assert.equal(tx.gasWanted, 60_000_000 + 850_000_000);
+  assert.equal(tx.gasWanted, 1_900_000_000, "the bests not known: a whole course's, at most what Adena simulates");
+  calls.length = 0;
+  await registerName({ address: ADDR, registrar: "gno.land/r/sys/namereg/v0", realm: REALM, name: "nym", used: 131_637_460, bests: 1, rpc: RPC, chainId: CHAIN });
+  assert.equal((calls.find((c) => c.name === "DoContract")!.args[0] as { gasWanted: number }).gasWanted, 155_000_000, "simulated: simAsk of the two calls'");
+  await registerName({ address: ADDR, registrar: "gno.land/r/sys/namereg/v0", realm: REALM, name: "nym", bests: 1, rpc: RPC, chainId: CHAIN });
+  assert.equal((calls.filter((c) => c.name === "DoContract")[1].args[0] as { gasWanted: number }).gasWanted, 70_000_000 + 210_000_000);
 });
 
 test("registerName: refused names the default failure", async () => {
@@ -687,13 +825,13 @@ test("registerName: refused names the default failure", async () => {
   );
 });
 
-test("claimRounds: Claim alone, gas = CLAIM_GAS, and runs ensureNetwork like any other call()", async () => {
+test("claimRounds: Claim alone, gas = claimGas, and runs ensureNetwork like any other call()", async () => {
   const { a, calls } = fakeAdena({ hasGetNetwork: true, GetNetwork: () => ({ status: "success", data: { chainId: CHAIN, rpcUrl: RPC } }) });
   setWindow({ adena: a });
-  await claimRounds({ address: ADDR, realm: REALM, rpc: RPC, chainId: CHAIN });
+  await claimRounds({ address: ADDR, realm: REALM, bests: 10, rpc: RPC, chainId: CHAIN });
   const tx = calls.find((c) => c.name === "DoContract")!.args[0] as { messages: { value: { pkg_path: string; func: string; args: string[] } }[]; gasWanted: number };
   assert.deepEqual(tx.messages.map((m) => [m.value.pkg_path, m.value.func, m.value.args]), [[REALM, "Claim", []]]);
-  assert.equal(tx.gasWanted, 850_000_000);
+  assert.equal(tx.gasWanted, 300_000_000);
   assert.ok(calls.some((c) => c.name === "GetNetwork"));
 });
 
@@ -730,8 +868,8 @@ test("gnokeyPlan: one commit is one plain call, PlayRoundAt with its shots quote
   );
   // gasOf: 30M PER_CALL + 2*22M shots + 40M its finish = 114M, official: no DECODE_MAX
   assert.deepEqual(plan, [
-    `gnokey maketx call -pkgpath ${REALM} -func Reset -args garden/7 -gas-fee 45000ugnot -gas-wanted 30000000 -broadcast -chainid ${CHAIN} -remote ${RPC} <your-key-name>`,
-    `gnokey maketx call -pkgpath ${REALM} -func PlayRoundAt -args garden/7 -args '1,1;2,2' -args 5 -gas-fee 171000ugnot -gas-wanted 114000000 -broadcast -chainid ${CHAIN} -remote ${RPC} <your-key-name>`,
+    `gnokey maketx call -pkgpath ${REALM} -func Reset -args garden/7 -gas-fee 26000ugnot -gas-wanted 26000000 -broadcast -chainid ${CHAIN} -remote ${RPC} <your-key-name>`,
+    `gnokey maketx call -pkgpath ${REALM} -func PlayRoundAt -args garden/7 -args '1,1;2,2' -args 5 -gas-fee 114000ugnot -gas-wanted 114000000 -broadcast -chainid ${CHAIN} -remote ${RPC} <your-key-name>`,
   ]);
 });
 
@@ -741,9 +879,15 @@ test("gnokeyPlan: several commits start with a Reset of their own, so a paste ru
     { realm: REALM, price: 0.001, chainId: CHAIN, rpc: RPC },
   );
   assert.equal(plan.length, 3);
-  assert.match(plan[0], /-func Reset -args garden\/7 -gas-fee 45000ugnot -gas-wanted 30000000 /);
+  assert.match(plan[0], /-func Reset -args garden\/7 -gas-fee 26000ugnot -gas-wanted 26000000 /);
   assert.match(plan[1], /-func PlayRoundAt -args garden\/7 -args '1,1;2,2' -args 5 .*-gas-wanted 1278800000 /);
   assert.match(plan[2], /-func PlayRoundAt -args garden\/7 -args '3,3' -args 5 .*-gas-wanted 654400000 /);
+});
+
+test("gnokeyPlan: always a Reset first, whatever the page read of the chain: a round started after it (another tab) would go on otherwise", () => {
+  const s = { id: "garden/7", shots: ["1,1"], period: 5, roundMode: "assisted" as const, pts: [10], official: true };
+  const plan = gnokeyPlan(s, { realm: REALM, price: 0.001, chainId: CHAIN, rpc: RPC, ...({ reset: false } as object) });
+  assert.deepEqual(plan.map((c) => (c.match(/-func (\w+)/) || [])[1]), ["Reset", "PlayRoundAt"]);
 });
 
 test("gnokeyPlan: an explicit `parts` overrides the natural commitsOf split", () => {
@@ -853,10 +997,37 @@ test("gnokeyLate: nothing to ask for a round with no period, or an RPC or realm 
 
 const REG = "gno.land/r/sys/namereg/v0", OWNER = "g1" + "b".repeat(38);
 test("gnokeyName: Register (the name quoted) then Claim, two calls at their own gas, to this chain", () => {
-  assert.deepEqual(gnokeyName({ registrar: REG, realm: REALM, name: "nym-golfer123", price: 0.001, chainId: CHAIN, rpc: RPC }), [
-    `gnokey maketx call -pkgpath ${REG} -func Register -args 'nym-golfer123' -gas-fee 90000ugnot -gas-wanted 60000000 -broadcast -chainid ${CHAIN} -remote ${RPC} <your-key-name>`,
-    `gnokey maketx call -pkgpath ${REALM} -func Claim -gas-fee 1275000ugnot -gas-wanted 850000000 -broadcast -chainid ${CHAIN} -remote ${RPC} <your-key-name>`,
+  const reg = `gnokey maketx call -pkgpath ${REG} -func Register -args 'nym-golfer123' -gas-fee 70000ugnot -gas-wanted 70000000 -broadcast -chainid ${CHAIN} -remote ${RPC} <your-key-name>`;
+  assert.deepEqual(gnokeyName({ registrar: REG, realm: REALM, name: "nym-golfer123", bests: 0, price: 0.001, chainId: CHAIN, rpc: RPC }), [
+    reg, `gnokey maketx call -pkgpath ${REALM} -func Claim -gas-fee 200000ugnot -gas-wanted 200000000 -max-deposit ${claimDeposit(0)}ugnot -broadcast -chainid ${CHAIN} -remote ${RPC} <your-key-name>`,
   ]);
+  assert.match(gnokeyName({ registrar: REG, realm: REALM, name: "nym-golfer123", bests: 2, price: 0.001, chainId: CHAIN, rpc: RPC })[1], / -gas-fee 220000ugnot -gas-wanted 220000000 /, "sized on the key's bests");
+  assert.match(gnokeyName({ registrar: REG, realm: REALM, name: "nym-golfer123", used: 62e6, price: 0.001, chainId: CHAIN, rpc: RPC })[1], / -gas-wanted 79000000 /, "sized on the simulation");
+  // no key's address (the verifier's paste: Claim asked 1.9e9, used 62M, charged 2.29 GNOT): neither simulated nor its bests read, the name alone
+  for (const used of [undefined, null]) assert.deepEqual(gnokeyName({ registrar: REG, realm: REALM, name: "nym-golfer123", used, bests: null, price: 0.001, chainId: CHAIN, rpc: RPC }), [reg]);
+});
+
+// Claim sent alone on a local v1.8.1 chain, the 90 holes published, 58 played by 50 to 1,000 players a board (r4/claim.tsv):
+// an out-of-gas Claim pays its whole fee, so the formula, asked when the page cannot simulate, is half again over each.
+test("claimGas: at least 1.5x Claim's gas on populated boards at every size measured, a whole course's when the bests are not known", () => {
+  for (const [bests, used] of [[1, 110_642_192], [4, 133_125_632], [6, 147_014_683], [10, 175_677_779], [29, 305_070_925], [115, 690_913_899]]) {
+    assert.ok(claimGas(bests) >= used * 1.5, `${bests} bests: ${claimGas(bests)} for ${used}`);
+  }
+  assert.equal(claimGas(null), claimGas(180));
+  assert.equal(claimGas(-1), claimGas(180));
+  assert.equal(claimGas(1.5), claimGas(180));
+  assert.equal(claimGas(180), 1_900_000_000, "a whole course in both modes: at most what Adena simulates");
+  assert.ok(nameGas(1) - claimGas(1) >= 46_400_000 * 1.5, "Register: 46.4M at most over 1,000 names in a row");
+  assert.ok(nameGas(null) <= 1_900_000_000);
+});
+
+// The full chain (vB: 64 series, 90 holes, 54,360 bests): a Claim with no best used 179.0M, with 180 bests 1,291M and 116,561 bytes.
+test("claimGas and claimDeposit: over what Claim took on a full chain, 0 to 180 bests", () => {
+  for (const bests of [0, 1, 2]) assert.ok(claimGas(bests) >= 179_030_334 * 1.1, `${bests} bests: ${claimGas(bests)}`);
+  assert.ok(claimGas(180) >= 1_291_163_689 * 1.4 && claimGas(180) <= 1_900_000_000);
+  assert.ok(nameBytes([90, 90]) * 100 >= (116_561 + 3_366) * 100 * 1.15, `Register and Claim of 180 bests: ${nameBytes([90, 90])} bytes`);
+  assert.ok(claimDeposit(180) >= nameBytes([90, 90]) * 100 && claimDeposit(null) === claimDeposit(180));
+  assert.equal(claimDeposit(180, 200), Math.ceil((Math.ceil(140_100 * 1.1) + 15_000) * 200));
 });
 
 test("gnokeyName: no registrar, or a name not of the registrar's shape, is nothing to run (nothing a shell would read)", () => {
@@ -868,17 +1039,18 @@ test("gnokeyName: no registrar, or a name not of the registrar's shape, is nothi
     assert.deepEqual(gnokeyName({ ...at, registrar: REG, name }), [], name);
 });
 
-test("gnokeyClaim: Claim alone at CLAIM_GAS; a bad realm is nothing; a bad chain id or rpc a placeholder", () => {
+test("gnokeyClaim: Claim alone at claimGas; a bad realm is nothing; a bad chain id or rpc a placeholder", () => {
   assert.deepEqual(gnokeyClaim({ realm: REALM, price: 0.001, chainId: CHAIN, rpc: RPC + "/" }), [
-    `gnokey maketx call -pkgpath ${REALM} -func Claim -gas-fee 1275000ugnot -gas-wanted 850000000 -broadcast -chainid ${CHAIN} -remote ${RPC} <your-key-name>`,
+    `gnokey maketx call -pkgpath ${REALM} -func Claim -gas-fee 1900000ugnot -gas-wanted 1900000000 -max-deposit ${claimDeposit(null)}ugnot -broadcast -chainid ${CHAIN} -remote ${RPC} <your-key-name>`,
   ]);
+  assert.match(gnokeyClaim({ realm: REALM, bests: 1, price: 0.001, chainId: CHAIN, rpc: RPC })[0], / -gas-fee 210000ugnot -gas-wanted 210000000 /);
   assert.deepEqual(gnokeyClaim({ realm: "gno.land/r/x;ls", chainId: CHAIN, rpc: RPC }), []);
   assert.match(gnokeyClaim({ realm: REALM, chainId: "a;b", rpc: "$(id)" })[0], /-chainid <chain-id> -remote <rpc-url> <your-key-name>$/);
 });
 
 test("gnokeyTip: one plain send of a TIPS amount in ugnot to the owner; any other amount or address is nothing", () => {
   assert.deepEqual(gnokeyTip({ to: OWNER, gnot: 5, price: 0.001, chainId: CHAIN, rpc: RPC }), [
-    `gnokey maketx send -send 5000000ugnot -to ${OWNER} -gas-fee 3000ugnot -gas-wanted 2000000 -broadcast -chainid ${CHAIN} -remote ${RPC} <your-key-name>`,
+    `gnokey maketx send -send 5000000ugnot -to ${OWNER} -gas-fee 2000ugnot -gas-wanted 2000000 -broadcast -chainid ${CHAIN} -remote ${RPC} <your-key-name>`,
   ]);
   for (const gnot of [0, 2, -5, 1.5, NaN, 1e9]) assert.deepEqual(gnokeyTip({ to: OWNER, gnot, chainId: CHAIN, rpc: RPC }), [], String(gnot));
   for (const to of ["", "g1short", `${OWNER}; ls`, `$(id)${OWNER}`, "g1" + "B".repeat(38)]) assert.deepEqual(gnokeyTip({ to, gnot: 1, chainId: CHAIN, rpc: RPC }), [], to);
@@ -906,7 +1078,7 @@ for (const shell of ["bash", "zsh"].filter((sh) => existsSync(`/bin/${sh}`))) {
       // each argument on its own line: what the shell really passed
       writeFileSync(join(dir, "gnokey"), `#!/bin/sh\nfor a in "$@"; do echo "[$a]"; done >>"${dir}/log"\necho "OK!"\n`);
       chmodSync(join(dir, "gnokey"), 0o755);
-      const plan = gnokeyName({ registrar: REG, realm: REALM, name: "nym-golfer123", chainId: CHAIN, rpc: RPC });
+      const plan = gnokeyName({ registrar: REG, realm: REALM, name: "nym-golfer123", bests: 0, chainId: CHAIN, rpc: RPC });
       execFileSync(shell, ["-c", gnokeyPaste(plan, "'my $key'")], { env: { PATH: `${dir}:/usr/bin:/bin` }, stdio: ["ignore", "pipe", "pipe"] });
       const log = readFileSync(join(dir, "log"), "utf8");
       assert.match(log, /\[-func\]\n\[Register\]\n\[-args\]\n\[nym-golfer123\]\n/);
@@ -947,17 +1119,21 @@ test("holedIn: the strokes a save's result says, none when it did not hole", () 
 
 test("depositBytes: later saves are cheap; a first finish is dearer still on the whole course", () => {
   assert.equal(depositBytes(false), 300);
-  assert.equal(depositBytes(true), 1780);
-  assert.equal(depositBytes(true, true), 3230);
-  assert.equal(depositBytes(true, false, 12), 1780 + 276, "a first best keeps its shots");
+  assert.equal(depositBytes(true), 1030);
+  assert.equal(depositBytes(true, true), 1530);
+  assert.equal(depositBytes(true, false, 12), 1030 + 276, "a first best keeps its shots");
+  // measured on a local v1.8.1 chain, an ace: never under what the chain stored
+  assert.ok(depositBytes(true, false, 1) >= 509 + 512 && depositBytes(true, true, 1) >= 1029 + 512, "the hole's first finish ever included");
   assert.equal(depositBytes(false, false, 12), 300, "an improving best frees more than it writes");
 });
 
 test("shortOf: null balance is unknown; enough balance is 0 short; otherwise the gap in GNOT", () => {
   assert.equal(shortOf(1000, 0.001, 3600, null), null);
   assert.equal(shortOf(1000, 0.001, 3600, undefined), null);
-  assert.equal(shortOf(1000, 0.001, 3600, 1_000_000), 0); // fee(2) + deposit(3600) well under a whole GNOT
-  assert.equal(shortOf(1000, 0.001, 3600, 1000), (2 + 3600 - 1000) / 1e6);
+  assert.equal(shortOf(1000, 0.001, 3600, 1_000_000), 0); // fee(1) + deposit(3600) well under a whole GNOT
+  assert.equal(shortOf(1000, 0.001, 3600, 1000), (1 + 3600 - 1000) / 1e6);
+  // a name's price, sent with the save, is lacked too
+  assert.equal(shortOf(1000, 0.001, 3600, 1_000_000, 2_000_000), (1 + 3600 + 2_000_000 - 1_000_000) / 1e6);
 });
 
 test("costOf: gas at today's price, in GNOT to three decimals", () => {
@@ -993,4 +1169,109 @@ test("sendTip: sends nothing without two addresses and a whole ugnot amount", as
   await assert.rejects(sendTip({ from: a, to: a, gnot: 0, price: 0.001, rpc: "http://127.0.0.1:26657" }), /Nothing to send/);
   await assert.rejects(sendTip({ from: a, to: a, gnot: 1e-7, price: 0.001, rpc: "http://127.0.0.1:26657" }), /Nothing to send/);
   await assert.rejects(sendTip({ from: a, to: a, gnot: 100, price: 0.001, rpc: "http://127.0.0.1:26657" }), /Nothing to send/, "only the tips offered");
+});
+
+test("names: Register sends what the registrar asks, in Adena and in gnokey; nothing when it asks nothing", async () => {
+  const { a, calls } = fakeAdena();
+  setWindow({ adena: a });
+  await registerName({ address: ADDR, registrar: REG, realm: REALM, name: "nym-golfer123", pay: 1_000_000, chainId: CHAIN, rpc: RPC });
+  await recordRound(roundArgs({ named: { registrar: REG, name: "nym-golfer123", pay: 1_000_000 } }));
+  await registerName({ address: ADDR, registrar: REG, realm: REALM, name: "nym-golfer123", chainId: CHAIN, rpc: RPC });
+  const sends = calls.filter((c) => c.name === "DoContract").map((c) => (c.args[0] as { messages: { value: { func: string; send: string } }[] }).messages.map((m) => `${m.value.func}:${m.value.send}`));
+  assert.deepEqual(sends, [["Register:1000000ugnot", "Claim:"], ["Register:1000000ugnot", "PlayRound:", "Claim:"], ["Register:", "Claim:"]]);
+  assert.match(gnokeyName({ registrar: REG, realm: REALM, name: "nym-golfer123", pay: 1_000_000, chainId: CHAIN, rpc: RPC })[0], / -send 1000000ugnot /);
+  assert.deepEqual(gnokeyName({ registrar: REG, realm: REALM, name: "nym-golfer123", pay: -1, chainId: CHAIN, rpc: RPC }), []);
+});
+
+// The simulation the gnokey commands are sized on: amino's own bytes, from tm2's Go encoder (v1.8.1, std.Tx of vm.MsgCall; sdk.Result).
+const SIM_FROM = "g13p2at7k5g7n042mchy8y94l3ev3ctcj73hdvty", SIM_REALM = "gno.land/r/x/gnogolf/golf/v2";
+const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
+const GO_RESET = "0a6a0a0a2f766d2e6d5f63616c6c125c0a2867313370326174376b3567376e3034326d636879387939346c336576336374636a37336864767479221c676e6f2e6c616e642f722f782f676e6f676f6c662f676f6c662f76322a055265736574320b67617264656e2f332f7631120e0880ccfd930e12063175676e6f741a4212400000000000000000000000000000000000000000000000000000000000000000" + "0".repeat(64);
+const GO_NAME = "0a7a0a0a2f766d2e6d5f63616c6c126c0a2867313370326174376b3567376e3034326d636879387939346c336576336374636a37336864767479120c3130303030303075676e6f742219676e6f2e6c616e642f722f7379732f6e616d657265672f76302a085265676973746572320d6e796d2d676f6c6665723132330a5d0a0a2f766d2e6d5f63616c6c124f0a2867313370326174376b3567376e3034326d636879387939346c336576336374636a37336864767479221c676e6f2e6c616e642f722f782f676e6f676f6c662f676f6c662f76322a05436c61696d0a7b0a0a2f766d2e6d5f63616c6c126d0a2867313370326174376b3567376e3034326d636879387939346c336576336374636a37336864767479221c676e6f2e6c616e642f722f782f676e6f676f6c662f676f6c662f76322a0b506c6179526f756e644174320b67617264656e2f332f76313200320735393931303531120e0880ccfd930e12063175676e6f741a4212400000000000000000000000000000000000000000000000000000000000000000" + "0".repeat(64);
+const GO_BUY = "0a9006120e2822382220737472696e67290a0a1a7a0a132f62616e6b2e5472616e736665724576656e7412630a2867313973737176686b3938333339747a6b32677179747763687963636e6e337467336c70686c73741228673137786638786d326c676a357166307a743767343435666e366c736b377666616a776c61647a721a0d333630303030303075676e6f741aba010a092f746d2e4576656e7412ac010a085472616e7366657212410a05746f6b656e1238676e6f2e6c616e642f722f6e796d2d676e6f6d65746573743030302f676e6f676f6c662f676e6f6d65732e474e4f4d452e3030303030303012060a0466726f6d122e0a02746f122867313973737176686b3938333339747a6b32677179747763687963636e6e337467336c70686c7374120c0a07746f6b656e49641201381a17676e6f2e6c616e642f702f6e742f6772633732312f76301acc010a092f746d2e4576656e7412be010a0b476e6f6d65426f7567687412070a02696412013812310a056275796572122867313973737176686b3938333339747a6b32677179747763687963636e6e337467336c70686c737412110a0570726963651208333630303030303012340a087472656173757279122867316a67386d74757475396b6868667763346e786d756863706674663070616a64686676737166351a2a676e6f2e6c616e642f722f6e796d2d676e6f6d65746573743030302f676e6f676f6c662f676e6f6d65731a7a0a132f62616e6b2e5472616e736665724576656e7412630a28673137786638786d326c676a357166307a743767343435666e366c736b377666616a776c61647a72122867316a67386d74757475396b6868667763346e786d756863706674663070616a64686676737166351a0d333630303030303075676e6f741a570a172f746d2e53746f726167654465706f7369744576656e74123c08f426120b32343930303075676e6f741a2a676e6f2e6c616e642f722f6e796d2d676e6f6d65746573743030302f676e6f676f6c662f676e6f6d657322216d73673a302c737563636573733a747275652c6c6f673a2c6576656e74733a5b5d1080ccfd930e18cab4821a";
+const GO_OK = "0a2322216d73673a302c737563636573733a747275652c6c6f673a2c6576656e74733a5b5d1080ccfd930e18f4a8820e";
+const GO_BAD = "0a5b0a370a112f616263692e537472696e674572726f7212220a20676f6c663a2074616b65206120676e6f2e6c616e64206e616d652066697273742220676f6c663a2074616b65206120676e6f2e6c616e64206e616d652066697273741080ccfd930e18f6e597d012";
+
+test("simTx: amino's canonical bytes, byte for byte (an int64 is a zigzag varint: gas wanted 1.9e9 is 3.8e9 on the wire), the chain refusing any other", () => {
+  assert.equal(hex(simTx(SIM_FROM, [[SIM_REALM, "Reset", ["garden/3/v1"]]])), GO_RESET);
+  // the ugnot a call sends, a call with no args, an empty arg kept (a repeated string's element)
+  assert.equal(hex(simTx(SIM_FROM, [["gno.land/r/sys/namereg/v0", "Register", ["nym-golfer123"], 1_000_000], [SIM_REALM, "Claim", []], [SIM_REALM, "PlayRoundAt", ["garden/3/v1", "", "5991051"]]])), GO_NAME);
+});
+
+test("simResult: the gas a simulation used (zigzag), and the chain's log when it failed", () => {
+  assert.deepEqual(simResult(Buffer.from(GO_OK, "hex")), { gas: 14_699_066, bytes: 0, failed: false, log: "msg:0,success:true,log:,events:[]" });
+  assert.deepEqual(simResult(Buffer.from(GO_BAD, "hex")), { gas: 2_500_000_123, bytes: 0, failed: true, log: "golf: take a gno.land name first" });
+  // a gnome's Buy simulated on a local v1.8.1 chain: its StorageDepositEvent says the bytes it locks (on that chain gnome 4's Buy simulated 2,502 and stored 2,502 once sent)
+  assert.deepEqual(simResult(Buffer.from(GO_BUY, "hex")), { gas: 27_282_725, bytes: 2_490, failed: false, log: "msg:0,success:true,log:,events:[]" });
+  assert.throws(() => simResult(Buffer.from("1080", "hex")), /cut short/);
+  assert.throws(() => simResult(Buffer.from("0d00000000", "hex")), /not one this page reads/);
+});
+
+test("simGas: the transaction's bytes to the node, its gas back; a refusal throws the chain's log", async () => {
+  const sent: string[] = [];
+  const chain = { simulate: (tx: Uint8Array) => (sent.push(hex(tx)), Promise.resolve(Buffer.from(sent.length === 1 ? GO_OK : GO_BAD, "hex"))) };
+  assert.equal(await simGas(chain, SIM_FROM, [[SIM_REALM, "Reset", ["garden/3/v1"]]]), 14_699_066);
+  assert.equal(sent[0], GO_RESET);
+  await assert.rejects(simGas(chain, SIM_FROM, [[SIM_REALM, "Claim", []]]), /take a gno.land name first/);
+  await assert.rejects(simGas({ simulate: () => Promise.reject(new Error("down")) }, SIM_FROM, []), /down/);
+});
+
+test("simAsk: a tenth and 10M over the simulation, in whole millions, never past MAX_GAS", () => {
+  assert.equal(simAsk(14_699_066), 27_000_000);
+  assert.equal(simAsk(100e6), 120_000_000);
+  assert.equal(simAsk(1.8e9), 1_900_000_000);
+});
+
+test("gnokeyClaim, gnokeyName: Claim's gas from its simulation when there is one, else claimGas(bests); Register's own", () => {
+  const at = { realm: REALM, price: 0.001, chainId: CHAIN, rpc: RPC };
+  assert.match(gnokeyClaim({ ...at, used: 100e6, bests: 3 })[0], / -gas-fee 120000ugnot -gas-wanted 120000000 /);
+  assert.equal(claimAsk(100e6, 3), 120e6);
+  for (const used of [null, undefined, 0]) assert.equal(claimAsk(used, 3), claimGas(3));
+  const [reg, claim] = gnokeyName({ ...at, registrar: REG, name: "nym-golfer123", used: 250e6, bests: 9 });
+  assert.match(reg, / -gas-wanted 70000000 /);
+  assert.match(claim, / -gas-wanted 285000000 /);
+  assert.match(claim, new RegExp(` -max-deposit ${claimDeposit(9)}ugnot `), "its storage deposit capped");
+  assert.match(gnokeyClaim({ ...at, bests: 3 })[0], new RegExp(` -max-deposit ${claimDeposit(3)}ugnot `));
+  // past what a transaction holds: Register alone, no Claim
+  assert.equal(claimAsk(Infinity, 3), Infinity);
+  assert.deepEqual(gnokeyClaim({ ...at, used: Infinity, bests: 3 }), []);
+  assert.deepEqual(gnokeyName({ ...at, registrar: REG, name: "nym-golfer123", used: Infinity, bests: 3 }), [reg]);
+  assert.ok(outOfGas(new Error("gas used (5056649) exceeds tx's gas wanted (5000000) during operation: ReadFlat")) && !outOfGas(new Error("golf: take a gno.land name first")));
+});
+
+test("claimRounds: Adena asked simAsk of Claim's simulation, claimGas(bests) without one", async () => {
+  const { a, calls } = fakeAdena();
+  setWindow({ adena: a });
+  const gas = async (used?: number | null) => {
+    calls.length = 0;
+    await claimRounds({ address: ADDR, realm: REALM, used, bests: 1, rpc: RPC, chainId: CHAIN });
+    return (calls.find((c) => c.name === "DoContract")!.args[0] as { gasWanted: number }).gasWanted;
+  };
+  assert.equal(await gas(110_641_552), 132_000_000);
+  assert.equal(await gas(null), claimGas(1));
+  assert.equal(await gas(Infinity), claimGas(1));
+  const deposit = () => (calls.find((c) => c.name === "DoContract")!.args[0] as { messages: { value: { max_deposit?: string } }[] }).messages.map((m) => m.value.max_deposit);
+  assert.deepEqual(deposit(), [`${claimDeposit(1)}ugnot`], "its storage deposit capped, as the shop's");
+  calls.length = 0;
+  await registerName({ address: ADDR, registrar: REG, realm: REALM, name: "nym", bests: 4, storage: 200, rpc: RPC, chainId: CHAIN });
+  assert.deepEqual(deposit(), [`${claimDeposit(4, 200)}ugnot`, `${claimDeposit(4, 200)}ugnot`]);
+});
+
+test("saveCalls and gnokeyPlan: the same calls simulated and sent; each commit asks the least of its model's gas and simAsk of its prefix's simulation, the Reset its own", async () => {
+  const s = { id: "garden/7", shots: ["1,1", "2,2", "3,3"], period: 5, roundMode: "assisted" as const, pts: [10, 10, 10], official: true };
+  const parts = [[0, 2], [2, 3]] as const;
+  const plan = saveCalls(s, REALM, parts)!;
+  assert.deepEqual(plan.calls, [[REALM, "Reset", ["garden/7"]], [REALM, "PlayRoundAt", ["garden/7", "1,1;2,2", "5"]], [REALM, "PlayRoundAt", ["garden/7", "3,3", "5"]]]);
+  assert.deepEqual(plan.gas, [26e6, 74e6, 92e6]);
+  // the simulation of the first k + 1 calls in one transaction, k = 1, 2 (the Reset alone never simulated)
+  const asked: string[][] = [];
+  const used = await saveSims({ simulate: (tx) => (asked.push([...hex(tx).matchAll(/2a0b506c6179526f756e644174|2a055265736574/g)].map((m) => m[0])), Promise.resolve(Buffer.from(GO_OK, "hex"))) }, SIM_FROM, plan.calls);
+  assert.deepEqual(used, [0, 14_699_066, 14_699_066]);
+  assert.deepEqual(asked.map((a) => a.length), [2, 3]);
+  const at = { realm: REALM, price: 0.001, chainId: CHAIN, rpc: RPC, parts };
+  const gas = (u?: readonly number[] | null) => gnokeyPlan(s, { ...at, used: u }).map((c) => Number((c.match(/-gas-wanted (\d+)/) || [])[1]));
+  assert.deepEqual(gas(), [26e6, 74e6, 92e6], "no simulation: the model's");
+  assert.deepEqual(gas([0, 40e6, 200e6]), [26e6, 54e6, 92e6], "simAsk(40M) under the model's 74M, 230M over its 92M");
+  assert.deepEqual(gas([0, 40e6]), [26e6, 74e6, 92e6], "a simulation of other calls is not this plan's");
+  assert.match(gnokeyPlan(s, { ...at, used: [0, 40e6, 50e6] })[1], /-args '1,1;2,2' -args 5 /, "the shots quoted for the shell, not in the simulation");
 });

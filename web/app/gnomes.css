@@ -273,7 +273,7 @@
 .gsheet__foot--order .box { padding: var(--sp-2) var(--sp-3); font-size: 13px; line-height: 1.35; }
 .gsheet__foot--order > .gsheet__fine { text-align: center; }
 /* a short screen (a small phone): the footer in the flow after the terms, never a sticky block over most of them */
-@media (max-height: 700px) { .gsheet__foot--order { position: static; } }
+@media (max-height: 700px), (max-width: 600px) { .gsheet__foot--order { position: static; } }
 /* the order, term by term: label left, term right; one column on a phone */
 /* (.review itself: globals.css, the Builder's Publish reads its hole in it too) */
 @media (max-width: 600px) { .review { grid-template-columns: 1fr; gap: 0; font-size: 15px; } .review dd { margin-bottom: var(--sp-2); } .review__group--terms .review { font-size: 13px; gap: 0; } .gsheet .review__total { padding-inline: var(--sp-4); } .review__total b { font-size: 19px; } }
@@ -283,7 +283,8 @@
 .box:has(input:checked) { border-color: var(--green); background: var(--mint); }
 @media (max-width: 600px) { .box { font-size: 15px; } .gsheet__foot--order .box { font-size: 13px; } }
 .legal { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-soft); text-align: center; }
-.legal a, .gsheet a { color: var(--green); }
+/* (a link styled as a button keeps its button's colours) */
+.legal a, .gsheet a:not(.btn) { color: var(--green); }
 /* the receipt: printed, or saved as a PDF, alone (a screen without one prints as it is) */
 .receipt { display: grid; gap: var(--sp-3); padding: var(--sp-5); border: 2px dashed rgba(var(--ink-rgb), .35); border-radius: 12px; background: var(--white); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .receipt h3 { margin: 0; font-size: 16px; }

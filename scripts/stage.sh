@@ -26,9 +26,9 @@
 # realms are not deployed.
 #
 # Then it checks each staged package against the repo, byte for byte once the
-# prefix is read back, lints it with the onyx toolchain and prints its size.
+# prefix is read back, lints it with the toolchain and prints its size.
 #
-# Env: GNO, the gno binary to lint with (the onyx toolchain's: see check.sh).
+# Env: GNO, the gno binary to lint with (the toolchain's: see check.sh).
 set -eu
 
 ns=${1:?usage: stage.sh <ns> <out>}
@@ -89,13 +89,14 @@ for m in $(find "$out/gno.land" -name gnomod.toml); do
 done
 [ $fail = 0 ] || exit 1
 
-toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
+toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
 GNO=${GNO:-$toolchain/gno}
 if [ -x "$GNO" ]; then
 	[ -f "$out/gnowork.toml" ] || : >"$out/gnowork.toml"
 	(cd "$out" && GNOHOME=$toolchain/gnohome "$GNO" lint ./gno.land/...)
 else
-	echo "stage.sh: no onyx gno at $GNO, not linted" >&2
+	echo "stage.sh: no gno at $GNO (set GNO_TOOLCHAIN or GNO): nothing staged is linted" >&2
+	exit 1
 fi
 
 for d in $(find "$out/gno.land" -name gnomod.toml -exec dirname {} \; | sort); do

@@ -146,7 +146,7 @@ func TestAnEmptyOwnerHoldsNoPower(cur realm, t *testing.T) {
 	urequire.AbortsContains(t, cur, "only the owner", func() { AddSeries(cross(cur), genesisName, placeholderGenesis()) })
 	urequire.AbortsContains(t, cur, "only the owner", func() { OpenSale(cross(cur), genesisName, 0, 0) })
 	urequire.AbortsContains(t, cur, "only the owner", func() { SetPrice(cross(cur), "common", minPrice) })
-	urequire.AbortsContains(t, cur, "only the owner", func() { Sweep(cross(cur)) })
+	urequire.AbortsContains(t, cur, "only the owner", func() { Sweep(cross(cur), "ugnot") })
 }
 
 // The lifetime cap counts per tier, across calls and within one.

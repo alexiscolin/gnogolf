@@ -9,7 +9,7 @@
 #   scripts/try-local.sh rebuild       build the site again and swap it in, the chain and the links still running
 #   scripts/try-local.sh down          clean up after a crash: its processes and its Serve entries
 #
-# Needs the onyx toolchain (docs/development.md) and web/node_modules.
+# Needs the toolchain (docs/development.md) and web/node_modules.
 #
 # Every server listens on 127.0.0.1 alone. With Tailscale up and
 # TAILNET_PREVIEW set, the site, the node's RPC and gnoweb are opened on the
@@ -31,7 +31,7 @@
 #   GNO_TOOLCHAIN    as in check.sh
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
-toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
+toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
 GNOKEY=${GNOKEY:-$toolchain/gnokey}
 PREVIEW=${TAILNET_PREVIEW:-}
 NAME=gnogolf-try # the Serve entries' name
@@ -131,7 +131,7 @@ fi
 RPC_PORT=${RPC_PORT:-26667} GNOWEB_PORT=${GNOWEB_PORT:-8868}
 CHAINID=${CHAINID:-gnogolf-local}
 NS=${NS:-nym-trylocal000}
-[ -x "$GNOKEY" ] && [ -x "$toolchain/gnodev" ] || die "no onyx toolchain in $toolchain (docs/development.md, \"The toolchain\"), or set GNO_TOOLCHAIN"
+[ -x "$GNOKEY" ] && [ -x "$toolchain/gnodev" ] || die "no toolchain in $toolchain (docs/development.md, \"The toolchain\"), or set GNO_TOOLCHAIN"
 [ -d "$root/web/node_modules" ] || die "the client's packages are not installed: (cd web && npm ci)"
 for p in "$APP_PORT" "$RPC_PORT" "$GNOWEB_PORT"; do
 	! taken "$p" || die "port $p is taken (another gnodev or dev server?): stop it, or set APP_PORT, RPC_PORT, GNOWEB_PORT"
@@ -171,7 +171,7 @@ MNEMONIC_p1=$("$GNOKEY" generate 2>/dev/null | tail -1) MNEMONIC_p0=$("$GNOKEY" 
 [ "$(printf %s "$MNEMONIC_p1" | wc -w)" -ge 12 ] && [ "$(printf %s "$MNEMONIC_p0" | wc -w)" -ge 12 ] || die "gnokey generate made no seed phrase"
 log "try-local: a local chain ($CHAINID), the realms under $NS and the course's 90 holes (a few minutes; its log: $WORK/seed.log)"
 MNEMONIC_p1=$MNEMONIC_p1 MNEMONIC_p0=$MNEMONIC_p0 \
-	SEED=1 SEED_WORLDS="garden island town mountain mines" SEED_PUBLISHING=1 SEED_TREASURY=1 NS=$NS CHAINID=$CHAINID WORK=$WORK \
+	SEED=1 SEED_WORLDS="garden island town mountain mines" SEED_PUBLISHING=1 NS=$NS CHAINID=$CHAINID WORK=$WORK \
 	RPC_ADDR=127.0.0.1:$RPC_PORT WEB_ADDR=127.0.0.1:$GNOWEB_PORT \
 	bash "$root/scripts/e2e-gnomes.sh" >"$WORK/seed.out" 2>"$WORK/seed.log" ||
 	{ tail -5 "$WORK/seed.log" >&2; die "the seed failed (its steps: $WORK/e2e.md)"; }

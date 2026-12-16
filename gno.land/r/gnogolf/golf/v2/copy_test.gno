@@ -99,3 +99,28 @@ func TestACopyIsCaughtInEitherModeAndAnyTick(cur realm, t *testing.T) {
 	PlayRoundPro(cross(cur), id, "359.99,0.01;0.41,0.01;0.29,1", Period()) // their own, in the other mode
 	uassert.Equal(t, "1", jget(HoleRank(id, "pro", a), "rank"), "one's own round, in the other mode: ranked")
 }
+
+// A round of one or two shots is never a copy: two players can send the same
+// rounded shot honestly, and both rank.
+func TestAShortRoundIsNeverACopy(cur realm, t *testing.T) {
+	id := copyHole(cur, "Short copy")
+	a, b := testutils.TestAddress("sca"), testutils.TestAddress("scb")
+	giveName(cur, a, "sca")
+	giveName(cur, b, "scb")
+	replayAs(cur, a, id, "0.37,1.01")
+	urequire.Equal(t, 1, BestOf(id, "assisted", a))
+	replayAs(cur, b, id, jget(Ghost(id, "assisted", a), "shots")) // the same shot, as recorded
+	uassert.Equal(t, 1, BestOf(id, "assisted", b))
+	uassert.NotEqual(t, "0", holeRank(id, b), "ranked")
+	uassert.False(t, copiesOf(id, assisted).Has(b.String()), "not a copy")
+}
+
+// keyed reads a shot as stroke records it: a whole degree, or a power on 0.5.
+func TestKeyedReadsTheRecordedShot(t *testing.T) {
+	for s, want := range map[string]bool{
+		"12.0000,3.2100,0": true, "-7.0000,3.2100,4": true, "12.3400,3.5000,0": true, "12.3400,1.0000,0": true,
+		"12.3400,3.2100,0": false, "0.0001,3.2100,0": false, "12.3400,3.5001,0": false,
+	} {
+		uassert.Equal(t, want, keyed(s), s)
+	}
+}

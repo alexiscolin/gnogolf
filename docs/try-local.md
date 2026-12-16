@@ -14,7 +14,7 @@ is, with `NEXT_PUBLIC_GNOMES`, `NEXT_PUBLIC_BUILDER` and
 `NEXT_PUBLIC_COMMUNITY` on (it writes `web/out`, as `npm run build` does).
 In a few minutes it prints the links, the wallets' seed phrases (made
 for this run, printed here and written nowhere), the network to add to
-Adena and what to try. It needs the onyx toolchain
+Adena and what to try. It needs the toolchain
 ([docs/development.md](development.md#the-toolchain)) and `cd web && npm ci`.
 
 Every server listens on 127.0.0.1 alone, and the links work on this

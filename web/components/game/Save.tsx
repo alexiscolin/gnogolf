@@ -5,7 +5,7 @@ import type { Snapshot } from "@/lib/engine";
 import { isTouch } from "@/lib/device";
 import { MODES } from "@/lib/community";
 import { shortAddr, within, type Chain } from "@/lib/chain";
-import { hasAdena, type Account } from "@/lib/adena";
+import { adenaName, hasAdena, type Account } from "@/lib/adena";
 import { mmss, strokesWord } from "@/lib/words";
 import { busy, saveLabel, fundCmd, type Rec, type SaveOf } from "@/lib/save";
 import { ADENA_URL, FAUCET, GNOT_URL, networkOf } from "@/lib/network";
@@ -210,7 +210,7 @@ export function RealPlay({ from, account, wallet, onConnect, onClose, onSave, rp
           <li className={step(2)}>
             <b>{main ? "Have some GNOT" : "Get test GNOT"}</b>
             <span>
-              {local ? "They pay each save's small fee: from the node's test1, with gnokey." : <>They pay each save&apos;s small fee: {main ? "a little from the faucet hub, or bought" : "free from the faucet hub"}{chainName && <>, choose <b>{chainName}</b> in its list</>}.</>}
+              {local ? "They pay each save's small fee: from the node's test1, with gnokey." : <>They pay each save&apos;s small fee: {main ? "send GNOT to your address from an exchange or another wallet" : <>free from the faucet hub{chainName && <>, choose <b>{chainName}</b> in its list</>}</>}.</>}
               {account && now === 2 && (
                 <>
                   {" "}
@@ -218,7 +218,7 @@ export function RealPlay({ from, account, wallet, onConnect, onClose, onSave, rp
                 </>
               )}
               {account && (elsewhere
-                ? <> · Adena is on another network: in Adena, pick the one whose RPC is <b>{(rpc || "").replace(/^https?:\/\//, "")}</b>.</>
+                ? <> · Adena is on another network: in Adena, pick {chainName && !local ? <b>{adenaName(chainName)}</b> : <>the one whose RPC is <b>{(rpc || "").replace(/^https?:\/\//, "")}</b></>}.</>
                 : funds != null && <> · You have {(funds / 1e6).toFixed(2)} GNOT here.</>)}
             </span>
           </li>
@@ -259,7 +259,7 @@ export function RealPlay({ from, account, wallet, onConnect, onClose, onSave, rp
             <Button variant="primary" className="btn--wide" disabled={!fundCmd(account.address, chainName, rpc || "")} onClick={() => void navigator.clipboard.writeText(fundCmd(account.address, chainName, rpc || "")).then(() => setSent(true), () => {})}>
               <span aria-live="polite">{sent ? "Copied: run it in a terminal ✓" : "Copy the gnokey command"}</span>
             </Button>
-          ) : now === 2 ? (
+          ) : now === 2 && (!main || GNOT_URL) ? (
             <a className={buttonClass({ variant: "primary" }, "btn--wide")} href={main ? GNOT_URL : FAUCET} target="_blank" rel="noopener noreferrer">{main ? "Get GNOT ↗" : "Get free test GNOT ↗"}</a>
           ) : onSave && funded ? (
             <Button variant="chain" className="btn--wide" disabled={!nameOk} onClick={() => (track("save_clicked", { from: "sheet", blocked: null }), onSave())}>Save on-chain</Button>

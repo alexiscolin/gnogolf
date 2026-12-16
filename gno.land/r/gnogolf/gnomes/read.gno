@@ -33,12 +33,13 @@ func Collection() string {
 			`,"playerCap":` + itoa(playerCap[i]) + `,"sold":` + itoa(soldTier[i]) + `}`)
 	}
 	b.WriteString(`],"series":[`)
-	for i, s := range catalogue {
+	for i := range catalogue {
+		s := &catalogue[i] // (a pointer: never a copy of the series)
 		if i > 0 {
 			b.WriteString(",")
 		}
 		b.WriteString(`{"name":"` + s.name + `","first":` + itoa(s.first) + `,"last":` + itoa(s.last) +
-			`,"sold":` + itoa(soldIn(s.first, s.last)) + `,"closed":` + strconv.FormatBool(i == 0 && genesisClosed()) +
+			`,"sold":` + itoa(s.sold) + `,"closed":` + strconv.FormatBool(i == 0 && genesisClosed()) +
 			`,"sale":` + saleJSON(saleOf(s.name)) + `}`)
 	}
 	b.WriteString(`]}`)

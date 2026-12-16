@@ -48,12 +48,12 @@ func TestARowReadsBackByItsLengths(cur realm, t *testing.T) {
 // The rows span several store pages, with a set, a change and a removal queued.
 func TestAViewWalksStoreWithTheCallsWrites(cur realm, t *testing.T) {
 	v := view{"meta", "wt "}
-	begin()
+	begin(cur)
 	for i := 0; i <= 20; i++ {
 		v.Set(pad(i, 2), itoa(i))
 	}
 	saved(cur)
-	begin()
+	begin(cur)
 	v.Set("05", "x")
 	v.Remove("07")
 	v.Set("25", "new")
@@ -96,7 +96,7 @@ func TestAViewWalksStoreWithTheCallsWrites(cur realm, t *testing.T) {
 	n := 0
 	v.IterateByOffset(2, 3, func(k, _ string) bool { n++; return false })
 	uassert.Equal(t, 3, n, "by place, once sent")
-	begin()
+	begin(cur)
 	for i := 0; i <= 25; i++ {
 		v.Remove(pad(i, 2))
 	}

@@ -14,7 +14,7 @@ import (
 // windowOf opens the genesis's sale anew from start with a player window of
 // hours.
 func windowOf(start, hours int64) {
-	sales = nil
+	sales, saleNames = nil, nil
 	if err := openSale(genesisName, start, hours); err != nil {
 		panic(err)
 	}

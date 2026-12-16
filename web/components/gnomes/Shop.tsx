@@ -14,20 +14,20 @@
 import "@/app/gnomes.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FrontScreen } from "@/components/About";
-import { Button, Sheet } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { CUP_NAMES, UNLOCKS, type Cup, type UnlockId } from "@/lib/card";
 import type { Chain } from "@/lib/chain";
 import type { Listed } from "@/lib/gnomes/catalogue";
 import { canBuyCard, cardFact, closingSlot, theirTitle, makeShop, neverMade, nowRow, saleLine, shelf, shareWords, teamOrder, PAGE, SHOP, type Collection, type Held, type Worn } from "@/lib/gnomes/shop";
-import { shopInRegion } from "@/lib/gnomes/geo";
+import { regionView, shopInRegion } from "@/lib/gnomes/geo";
 import { know, tokenSkin } from "@/lib/gnomes/wear";
 import { served as catalogue, type Served } from "@/lib/gnomes/served";
-import { Closes, EarnedTile, GnomeCard, LookSwitch, SaleLine, ShareOne, TierChip, TierFilter } from "./parts";
+import { Closes, GnomeCard, LookSwitch, SaleLine, ShareOne, TierFilter } from "./parts";
 import { SearchButton, SearchRow, useSearch } from "@/components/Search";
 import { BlankShelf, SaleSlot, SHOP_HEAD, ShopPitch } from "./ShopFrame";
 import { knownSale } from "@/lib/gnomes/sale";
 import { portraitsOf, savedLook, saveLook, type Look } from "@/lib/gnomes/onchain";
-import GnomeSheet from "./GnomeSheet";
+import GnomeSheet, { EarnedSheet } from "./GnomeSheet";
 import Album from "./Album";
 import { album, albumNext, albumShown, collectorsOf, seriesLine } from "@/lib/gnomes/collection";
 
@@ -152,13 +152,21 @@ export default function ShopScreen({ chain, account, wallet, onConnect, view, on
   );
   const cup = earned && (UNLOCKS[earned.unlock as UnlockId] as { cup?: Cup } | undefined)?.cup;
 
-  if (region === null)
+  // nothing of the sale until the region says a clear yes (geo.ts regionView): asked, not read, or blocked
+  const gate = regionView(region);
+  if (gate === "wait")
+    return (
+      <FrontScreen className="front--fit shop" back="Back" onBack={onBack} onAbout={onAbout} eyebrow={SHOP_HEAD.page} title={SHOP_HEAD.title}>
+        <p className="gempty" role="status">Checking whether the gnome shop is offered here…</p>
+      </FrontScreen>
+    );
+  if (gate === "retry")
     return (
       <FrontScreen className="front--fit shop" back="Back" onBack={onBack} onAbout={onAbout} eyebrow={SHOP_HEAD.page} title={SHOP_HEAD.title}>
         <div className="gempty" role="alert"><p>Couldn't check whether the gnome shop is offered here.</p><Button variant="primary" onClick={askRegion}>Try again</Button></div>
       </FrontScreen>
     );
-  if (region === false)
+  if (gate === "shut")
     return (
       <FrontScreen className="front--fit shop" back="Back" onBack={onBack} onAbout={onAbout} eyebrow={SHOP_HEAD.page} title="Not here">
         <p className="gempty">The gnome shop is not offered in your region. The game stays free to play.</p>
@@ -224,15 +232,12 @@ export default function ShopScreen({ chain, account, wallet, onConnect, view, on
       {open && c && (
         <GnomeSheet g={open} shop={shop} chain={chain} c={c} account={account} region={region === true} now={now} wallet={wallet} onConnect={onConnect}
           onClose={() => onView({ who: view.who })} playing={playing} worn={wornSkin} onPlay={onPlay} onRound={onRound} onTheirs={(who) => onView({ who })} onChanged={mineLoad}
-          look={look} onLook={onLook} series={series} albumNote={albumNote} />
+          look={look} onLook={onLook} series={series} albumNote={albumNote} first={!held || !held.length} />
       )}
-      {earned && (
-        <Sheet label={earned.name} onClose={() => onView({ who: view.who })} className="gsheet">
-          <div className="gsheet__head"><EarnedTile /><div className="gsheet__id"><TierChip tier="earned" /><h2>{earned.name}</h2></div></div>
-          <p className="gsheet__line">{earned.line}</p>
-          <p className="gsheet__fine">Earned in play: {UNLOCKS[earned.unlock as UnlockId]?.need || "a feat on the course"}. Free: the chain proves the feat. It can&apos;t be bought or sold.</p>
-          <div className="gsheet__foot"><Button variant="gold" className="btn--wide" onClick={() => (onView({ who: view.who }), onRound(cup || undefined))}>{cup ? `Play ${cup === "town" ? "" : "the "}${CUP_NAMES[cup]}` : "Play a round"}</Button></div>
-        </Sheet>
+      {earned && c && (
+        <EarnedSheet kind={earned.unlock} name={earned.name} line={earned.line} need={UNLOCKS[earned.unlock as UnlockId]?.need || "a feat on the course"} shop={shop} chain={chain} c={c}
+          account={account} wallet={wallet} onConnect={onConnect} onClose={() => onView({ who: view.who })} onChanged={mineLoad} first={!held || !held.length}
+          play={cup ? `Play ${cup === "town" ? "" : "the "}${CUP_NAMES[cup]}` : "Play a round"} onPlay={() => (onView({ who: view.who }), onRound(cup || undefined))} />
       )}
     </FrontScreen>
   );

@@ -46,7 +46,7 @@ var (
 func init(cur realm) { setUp(0, cur, ownerAtDeploy(unsafe.OriginCaller(), runtime.ChainID())) }
 
 // setUp resets every file's state: an empty collection owned by deployer,
-// sales closed, earned gnomes open. rlm must be this realm's live cur, which
+// sales closed, earned gnomes closed. rlm must be this realm's live cur, which
 // grc721 records as the token's home. Tests call it for a fresh collection.
 func setUp(_ int, rlm realm, deployer address) {
 	token, ledger = grc721.NewToken(tokenName, tokenSymbol, 0, rlm)
@@ -59,14 +59,14 @@ func setUp(_ int, rlm realm, deployer address) {
 		}
 	}
 	owner, pending, mintOpen = deployer, "", false
-	treasury, pendingTreasury, siteURL = deployer, "", ""
+	treasury, pendingTreasury, treasuryTaken, siteURL = deployer, "", false, ""
 	for i, tr := range tiers {
 		prices[i] = tr.price
 	}
-	catalogue, sales, soldTier, sold = nil, nil, [len(tiers)]int64{}, nil
+	catalogue, ends, sales, saleNames, soldTier, sold = nil, nil, nil, nil, [len(tiers)]int64{}, nil
 	closeAt, rules = 0, rulesAtDeploy
 	bought, inWindow, equipped, held = seeded(), seeded(), seeded(), seeded()
-	earned, kindOf, nextEarned, earnedOpen, golfRows = seeded(), seeded(), firstEarned, true, storeReader{}
+	earned, kindOf, nextEarned, earnedOpen, golfRows = seeded(), seeded(), firstEarned, false, storeReader{}
 }
 
 // MintOpen reports whether sales are open.
@@ -88,23 +88,9 @@ func mintTo(whom address, g gnome) {
 		panic(err)
 	}
 	held.Set(heldKey(whom, g.id, rankOfTier(g.tier)), "") // see holdings.OnMint
-	for int64(len(sold))*8 < g.id {
-		sold = append(sold, 0)
-	}
-	sold[(g.id-1)/8] |= 1 << uint((g.id-1)%8)
+	sold[(g.id-1)/8] |= 1 << uint((g.id-1)%8)             // addSeries sized it
 	soldTier[g.tier]++
-}
-
-// soldIn counts the sold ids from first to last, from the bitmap. A count kept
-// in the series would rewrite its rows with every sale.
-func soldIn(first, last int64) int64 {
-	n := int64(0)
-	for id := first; id <= last; id++ {
-		if isSold(id) {
-			n++
-		}
-	}
-	return n
+	catalogue[seriesAt(g.id)].sold++ // its rows are an object apart: not rewritten
 }
 
 // isSold reports whether catalogue gnome id was ever sold. A burn does not

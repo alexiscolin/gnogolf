@@ -55,6 +55,9 @@ func (e *entry) mark(i int) {
 // about 21 KB.
 const maxData = 32 << 10
 
+// ballRadius is the ball's radius on every hole, as every client draws it.
+const ballRadius = 0.5
+
 // Publish puts a course hole's data into its slot as its next version and
 // returns the new id ("garden/7/v2"). Only the owner can. hexData is the hole
 // as course.Encode wrote it, in hex. slot must be the data's own world and
@@ -64,7 +67,7 @@ const maxData = 32 << 10
 // its records stay, its bests leave the course standings. note (at most 140
 // characters, cleaned) says why.
 func Publish(cur realm, slot, hexData, note string) string {
-	begin()
+	begin(cur)
 	r := publishNow(cur, slot, hexData, note)
 	flush(cur) // (only once it went through: a refusal writes nothing)
 	return r
@@ -119,7 +122,7 @@ func publishNow(cur realm, slot, hexData, note string) string {
 // hidden hole stays hidden. The publisher pays the storage deposit (about
 // half a GNOT a version), and nothing published can be deleted.
 func PublishMine(cur realm, slug, hexData, note string) string {
-	begin()
+	begin(cur)
 	r := publishMineNow(cur, slug, hexData, note)
 	flush(cur) // (only once it went through: a refusal writes nothing)
 	return r
@@ -299,6 +302,10 @@ func decodeData(hexData string) (*course.Simple, string, string) {
 	if worstGas(h, len(data)) > workBudget {
 		panic(errTooStormy)
 	}
+	// every client draws the ball at ballRadius: a hole plays the ball it shows
+	if h.Course.Radius != ballRadius {
+		panic("golf: a hole's ball radius is 0.5")
+	}
 	sum := sha256.Sum256(b)
 	return h, data, hex.EncodeToString(sum[:])
 }
@@ -391,15 +398,20 @@ func Versions(alias string) string {
 	var sb strings.Builder
 	sb.WriteString("{" + versionJSON + `,"slot":` + jstr(slot) + `,"versions":[`)
 	if now != nil {
+		hide := shown(now) != now // every version of a hidden hole is
 		i := 0
 		for n := firstVersion(now); n <= now.version; n++ {
 			e := find(now.slot + "/v" + strconv.Itoa(n))
 			if e == nil {
 				continue // (one before this course's first here: imported from v1, with v1's number)
 			}
+			note := e.note
+			if hide {
+				note = ""
+			}
 			sb.WriteString(sep(i) + `{"id":` + jstr(e.id) + `,"v":` + strconv.Itoa(e.version) +
 				`,"height":` + strconv.FormatInt(e.height, 10) + `,"by":` + jstr(e.by.String()) +
-				`,"sha":` + jstr(e.sha) + `,"note":` + jstr(e.note) + `,"next":` + jstr(e.next) + "}")
+				`,"sha":` + jstr(e.sha) + `,"note":` + jstr(note) + `,"next":` + jstr(e.next) + "}")
 			i++
 		}
 	}

@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import type * as Network from "../lib/network.ts";
 
@@ -6,6 +6,16 @@ import type * as Network from "../lib/network.ts";
 // module instance: a cache-busting query string forces a fresh evaluation.
 let n = 0;
 const load = () => import(`../lib/network.ts?v=${n++}`) as Promise<typeof Network>;
+
+// the variables these tests set, put back as they were after each: nothing leaks to what runs next
+const KEYS = ["NEXT_PUBLIC_NETWORK", "NEXT_PUBLIC_OTHER_URL", "NEXT_PUBLIC_GNOT_URL", "NEXT_PUBLIC_FAUCET"] as const;
+const before = Object.fromEntries(KEYS.map((k) => [k, process.env[k]]));
+afterEach(() => {
+  for (const k of KEYS) {
+    if (before[k] === undefined) delete process.env[k];
+    else process.env[k] = before[k];
+  }
+});
 
 test("no NEXT_PUBLIC_NETWORK: testnet, no OTHER_URL", async () => {
   delete process.env.NEXT_PUBLIC_NETWORK;
@@ -62,4 +72,16 @@ test("networkOf: a host that merely starts with 'localhost' is not loopback", as
   process.env.NEXT_PUBLIC_NETWORK = "testnet";
   const { networkOf } = await load();
   assert.equal(networkOf("https://localhost.evil.example/rpc"), "testnet");
+});
+
+test("GNOT_URL: the faucet on a testnet; on mainnet only NEXT_PUBLIC_GNOT_URL, never a testnet faucet", async () => {
+  delete process.env.NEXT_PUBLIC_GNOT_URL;
+  delete process.env.NEXT_PUBLIC_FAUCET;
+  process.env.NEXT_PUBLIC_NETWORK = "testnet";
+  assert.equal((await load()).GNOT_URL, "https://faucet.gno.land");
+  process.env.NEXT_PUBLIC_NETWORK = "mainnet";
+  assert.equal((await load()).GNOT_URL, "");
+  process.env.NEXT_PUBLIC_GNOT_URL = "https://gnot.example";
+  assert.equal((await load()).GNOT_URL, "https://gnot.example");
+  delete process.env.NEXT_PUBLIC_GNOT_URL;
 });

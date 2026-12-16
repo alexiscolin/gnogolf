@@ -72,7 +72,15 @@ func TokenOfOwnerByIndex(owner address, i int64) (string, error) {
 }
 
 // RoyaltyInfo returns who receives the royalty on a resale of tid at
-// salePrice, and how much. EIP-2981: advisory, a marketplace pays it.
+// salePrice, and how much. EIP-2981: advisory, a marketplace pays it. An
+// error for a gnome that is not minted, and for an earned one, which is never
+// sold.
 func RoyaltyInfo(tid string, salePrice int64) (address, int64, error) {
+	if _, err := token.OwnerOf(grc721.TokenID(tid)); err != nil {
+		return "", 0, errors.New(errNoGnome)
+	}
+	if isEarned(parseID(tid)) {
+		return "", 0, errors.New(errBound)
+	}
 	return royalties.RoyaltyInfo(grc721.TokenID(tid), salePrice)
 }

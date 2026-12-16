@@ -22,7 +22,7 @@ import (
 func flatHole(title string) *course.Simple {
 	return &course.Simple{W: 32, H: 16, World: "garden", Title: title, Strokes: 3,
 		Tee: physics.V(2, 8), Pin: physics.V(20, 8), Substeps: 14, CupRadius: 1.5, Shelter: 0.01,
-		Course: &physics.Field{Walls: build.Box(physics.V(0, 0), physics.V(32, 16)), Friction: 0.8, Bounce: 0.9}}
+		Course: &physics.Field{Walls: build.Box(physics.V(0, 0), physics.V(32, 16)), Friction: 0.8, Bounce: 0.9, Radius: 0.5}}
 }
 
 var player = testutils.TestAddress("user")

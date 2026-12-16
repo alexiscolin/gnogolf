@@ -3,7 +3,6 @@ package gnomes
 import (
 	"errors"
 	"strings"
-	"unicode/utf8"
 )
 
 // A series' rows are read in place. Ids follow on with no gap, so an id's row
@@ -53,12 +52,20 @@ func idOf(row string) int64 {
 	return parseID(row[:n])
 }
 
-// parseRow reads "id|tier|name|traits", checking every field.
+// parseRow reads "id|tier|name|traits", checking every field but the traits:
+// AddSeries checks those (figureOf: hex digits alone, so no | in them), and a
+// row is written by it alone. Three IndexByte, not strings.Split: a third of
+// the gas, on every read of a gnome.
 func parseRow(row string) (gnome, error) {
-	f := strings.Split(row, "|")
-	if len(f) != 4 {
-		return gnome{}, errors.New("gnomes: a row is id|tier|name|traits")
+	var f [4]string
+	for i := 0; i < 3; i++ {
+		n := strings.IndexByte(row, '|')
+		if n < 0 {
+			return gnome{}, errors.New("gnomes: a row is id|tier|name|traits")
+		}
+		f[i], row = row[:n], row[n+1:]
 	}
+	f[3] = row
 	id := parseID(f[0])
 	if id == 0 {
 		return gnome{}, errors.New("gnomes: a row starts with its id")
@@ -68,47 +75,31 @@ func parseRow(row string) (gnome, error) {
 		return gnome{}, errors.New("gnomes: unknown tier " + f[1])
 	}
 	if !plainName(f[2]) {
-		return gnome{}, errors.New("gnomes: a name is 1 to " + itoa(maxGnomeName) + " bytes of letters, digits, spaces and - ' .")
-	}
-	if !printable(f[3], maxTraits) {
-		return gnome{}, errors.New("gnomes: traits are 1 to " + itoa(maxTraits) + " bytes of printable ASCII")
+		return gnome{}, errors.New("gnomes: a name is at most " + itoa(maxGnomeName) + " of a-z, A-Z, 0-9, space and - ' ., with a letter or digit")
 	}
 	return gnome{id: id, tier: ti, name: f[2], traits: f[3]}, nil
 }
 
 // plainName reports whether s may be a gnome's name, wherever it is shown
 // (gnoweb's Markdown, a wallet's text, a market's JSON, the portrait's SVG):
-// 1 to maxGnomeName bytes of valid UTF-8, each rune a Latin letter (ASCII,
-// Latin-1, Latin Extended-A), a digit, a space or one of - ' . So nothing a
-// page reads as markup or a link, and nothing unseen: no control, bidi,
-// zero-width or combining rune. web/lib/gnomes/rows.ts keeps the same rule
+// 1 to maxGnomeName bytes, each an ASCII letter, a digit, a space or one of
+// - ' . and one letter or digit at least. So nothing a page reads as markup
+// or a link, nothing unseen, and no look-alike letter from another script
+// (foldName folds the ASCII ones). web/lib/gnomes/rows.ts keeps the same rule
 // (rowcases_test.gno).
 func plainName(s string) bool {
-	if s == "" || len(s) > maxGnomeName || !utf8.ValidString(s) {
+	if len(s) > maxGnomeName {
 		return false
 	}
-	for _, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9',
-			r == ' ', r == '-', r == '\'', r == '.':
-		case r >= 0xc0 && r <= 0x17f && r != 0xd7 && r != 0xf7: // À to ſ, less × and ÷
+	named := false
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+			named = true
+		case c == ' ', c == '-', c == '\'', c == '.':
 		default:
 			return false
 		}
 	}
-	return true
-}
-
-// printable reports whether s is 1 to max bytes of printable ASCII, a space
-// included.
-func printable(s string, max int) bool {
-	if s == "" || len(s) > max {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if s[i] < 0x20 || s[i] > 0x7e {
-			return false
-		}
-	}
-	return true
+	return named
 }

@@ -281,6 +281,12 @@ account.
   carries. To record what `SimulateRoundAt` showed from the tee over a round
   left under way (`Round` is not `null`), send `Reset(cur, hole)` and
   `PlayRoundAt` in the same transaction.
+- Not `PlayRound(cur, hole, shots)`: it plays a new round in the period its
+  block falls in. Simulated just before the weather turns and included just
+  after, it replays in other weather than was previewed: it may end
+  otherwise, or need more gas than was asked (an out-of-gas transaction still
+  pays its whole fee). The web client always sends `PlayRoundAt` with the
+  period `HoleState` gave (v2 always gives one).
 - `PlayRoundPro(cur, hole, shots, period)` is the same for a round played
   without the aim preview. A round keeps the mode of its first stroke, and
   each mode (`"assisted"`, `"pro"`) has its own records and ranking.
@@ -289,7 +295,10 @@ account.
 - `Reset(cur, hole)` abandons a round under way: the ball goes back to the
   tee.
 - `Claim(cur)` puts on the boards the rounds a player saved before taking a
-  gno.land name.
+  gno.land name. Its gas grows with those rounds and with how full the
+  boards they join are, so size it by simulating the transaction
+  (`.app/simulate`), not from a fixed figure: an out-of-gas transaction
+  still pays its whole fee.
 
 `PublishMine` is how authors add holes of their own, and `Publish` is the
 owner's; neither is a player's concern.

@@ -286,6 +286,7 @@ func wpLimits() []*course.Simple {
 			h.Course.Posts = []physics.Post{{Circle: physics.Circle{C: physics.V(9, 8), R: 8.01}}}
 		},
 		func(h *course.Simple) { h.CupRadius = 2.01 },
+		func(h *course.Simple) { h.Course.Radius = 0.6 }, // a ball other than the one drawn
 		func(h *course.Simple) { h.Strokes = 20 },
 		func(h *course.Simple) { h.Substeps = course.MaxSubsteps + 1 },
 		func(h *course.Simple) { h.World = "Garden" },

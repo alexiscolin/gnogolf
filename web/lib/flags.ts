@@ -1,4 +1,4 @@
-// The bot check's list, served at /flags.json, as the boards read it: only what it should hold, from the chain the game plays on.
+// The bot check's list, one a chain, served at /flags/<chain id>/flags.json, as the boards read it: only what it should hold, from the chain the game plays on.
 import { isAddress } from "./chain";
 import { PLAYS_LIKE_A_PROGRAM } from "./botproof";
 
@@ -10,6 +10,9 @@ export const HIDE_AT = 0.5;
 export const STALE_HOURS = 36;
 // past this a list is not read at all; a few hundred hidden players are some 30 kB
 const MAX_BYTES = 1 << 20, MAX_SAID = 3, MAX_WORDS = 120;
+
+/** Where the site serves a chain's list (netlify.toml); a chain id not of a path segment's shape reads none. */
+export const flagsURL = (chainId: string) => `/flags/${/^[\w.-]{1,64}$/.test(chainId) && !/^\.+$/.test(chainId) ? chainId : "none"}/flags.json`;
 
 /** The list, read: the flags, and its age in hours, NaN if unknown. No flags if it is too big, not JSON, or another chain's. */
 export function readFlags(text: string, chainId: string, now = Date.now()) {
@@ -31,6 +34,28 @@ export function readFlags(text: string, chainId: string, now = Date.now()) {
       out[p] = { score, said: words, ...(proof === true ? { proof } : {}) };
     }
   return { flags: out as Flags, hours };
+}
+
+/** What a board fetches a list with: fetch's answer, as much of it as is read. */
+type Get = (url: string) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
+/** The list, read once a visit. None for this chain (a 404: the bot check has not run on it yet) is no list for the visit, and no alarm:
+ *  nothing was ever there to go stale. Any other failure hides nobody, is read again next time, and is said, as a stale list is. */
+export function flagsReader(get: Get, said: (hours: number) => void) {
+  let once: Promise<ReturnType<typeof readFlags>> | null = null;
+  return (chain: { chainId(): Promise<string> }) =>
+    (once ||= chain.chainId()
+      .then((id) =>
+        get(flagsURL(id)).then((r) => {
+          if (r.status === 404) return readFlags("", "");
+          if (!r.ok) throw new Error(String(r.status));
+          return r.text().then((text) => {
+            const f = readFlags(text, id);
+            if (stale(f.hours)) said(Number.isFinite(f.hours) ? Math.round(f.hours) : -1);
+            return f;
+          });
+        })
+      )
+      .catch(() => ((once = null), said(-1), readFlags("", ""))));
 }
 
 /** Whether a list is too old or says nothing of its age: its run stopped, or never ran. */

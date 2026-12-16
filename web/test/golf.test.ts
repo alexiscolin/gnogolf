@@ -39,3 +39,28 @@ void test("what is fetched ahead: the Builder's code on a computer alone, nothin
   assert.ok(golf.includes("return () => ((on = false), stop());"), "the rival's warm-up stopped, its started reads told to stop too");
   assert.ok(golf.includes(`void warmPortraits([gnomeById(gnome), "ghost", gnomeById("miner")]).then(() => live && setWarm(true));`), "no other file holds the title");
 });
+
+void test("a win card reads no more of the chain than main for a player who opens nothing: the name with gnokey mounts once opened, no gas price forced", () => {
+  const src = (f: string) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
+  const gnokey = src("../components/Gnokey.tsx"), board = src("../components/Leaderboard.tsx"), save = src("../components/game/useSave.ts");
+  // closed, the fold holds no NameForm (its registrar, price and gas reads, and its GnokeyTx's)
+  assert.ok(golf.includes("{seen && children}") && golf.includes("onToggle={(e) => e.currentTarget.open && setSeen(true)}"), "Fold mounts its content once opened");
+  assert.ok(/<Fold summary="Rank it: take your gno\.land name with gnokey">\s*<NameForm [^\n]*folded \/>\s*<\/Fold>/.test(golf), "the folded NameForm is in it");
+  // a hole won: no fresh gas price (an account's effect reads the kept one; a paste reads fresh as it opens; a save after "insufficient fee")
+  assert.deepEqual(save.match(/gasPrice\(true\)/g), ["gasPrice(true)"]);
+  assert.ok(/insufficient fee[^\n]*chain\.gasPrice\(true\)/.test(save), "the one fresh read: after an insufficient fee");
+  // GnokeyTx: the kept price as it mounts, fresh as it opens (with no fold of its own, it opens as it mounts)
+  assert.ok(gnokey.includes("void chain.gasPrice(folded).then(") && gnokey.includes("folded = summary === null"));
+  // the name's price: kept for the cards, read fresh as it is signed
+  assert.ok(save.includes("pay: await within(chain.namePrice(true))") && board.includes("const due = await chain.namePrice(true);"));
+});
+
+void test("the Builder's Back skips the loader: the Builder's start fetches the menu's page and the game's code in an idle moment", () => {
+  const start = fs.readFileSync(new URL("../components/builder/Start.tsx", import.meta.url), "utf8");
+  assert.ok(start.includes(`whenIdle([() => router.prefetch(menuLink(keep)), () => import("@/components/Golf").catch(() => {})])`));
+});
+
+void test("the title waits for its pictures 2 s past the game at most, then its loader goes", () => {
+  assert.ok(golf.includes("const WARM_MS = 2000;") && golf.includes("setTimeout(() => setWarm(true), WARM_MS)"), "the cap");
+  assert.ok(golf.includes("<Title loading={!s || !warm}"), "the loader held by the game and the pictures only");
+});

@@ -36,4 +36,4 @@ func main(cur realm) {
 // gno.land/r/test/builderpublishv2heavy: 0
 
 // Gas:
-// 147051849
+// 147653475

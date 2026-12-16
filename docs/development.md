@@ -7,15 +7,17 @@ by hand, the dev mode, the checks, writing a hole, and where things live.
 
 You need Go, Node 22.15 or later, and a
 [gnolang/gno](https://github.com/gnolang/gno) checkout next to this repo. The
-game runs on onyx (`onyx-1`, mainnet's code), so the tools are built from the
-tag `chain/onyx`, into the folder the scripts look in:
+tools are built from mainnet's release, the tag `v1.8.1`, into the folder the
+scripts look in. Since v1.8 a chain refuses a transaction signed by an older
+gnokey ("non-canonical encoding … upgrade your client"); this gnokey's are
+taken by mainnet (`gnoland-1`) and by the testnet, onyx (`onyx-1`, v1.9.0-rc.2):
 
 ```sh
-t=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
-git -C ../gno worktree add ../gno-onyx chain/onyx
-(cd ../gno-onyx/gnovm && go build -o $t/gno ./cmd/gno)
-(cd ../gno-onyx/gno.land && go build -o $t/gnokey ./cmd/gnokey)
-(cd ../gno-onyx/contribs/gnodev && go build -o $t/gnodev .)
+t=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
+git -C ../gno worktree add ../gno-v1.8.1 v1.8.1
+(cd ../gno-v1.8.1/gnovm && go build -o $t/gno ./cmd/gno)
+(cd ../gno-v1.8.1/gno.land && go build -o $t/gnokey ./cmd/gnokey)
+(cd ../gno-v1.8.1/contribs/gnodev && go build -o $t/gnodev .)
 (cd web && npm ci)
 ```
 
@@ -65,6 +67,75 @@ npm run build   # a static site in web/out
 A build for a public host needs `NEXT_PUBLIC_REALM`, `NEXT_PUBLIC_RPC`,
 `NEXT_PUBLIC_WEB` and `NEXT_PUBLIC_NETWORK` (`netlify.toml` lists them).
 Without them the site plays a chain on the visitor's own machine.
+
+## Deploying the realms
+
+On mainnet the rules start with their own store, so the first deploy is
+the whole of it, as the deployer's key (it owns store, golf and gnomes until
+the handover at the end):
+
+1. `MAINNET=1 scripts/stage.sh <ns> <out>` (no v1, no import of its records).
+2. `gnokey maketx addpkg` from `<out>`, in the order stage.sh stages them:
+   `p/<ns>/gnogolf/physics`, `p/<ns>/gnogolf/course`,
+   `p/<ns>/gnogolf/weblink`, `p/<ns>/gnogolf/jsonq`, `r/<ns>/gnogolf/store`,
+   `r/<ns>/gnogolf/golf/v2` (store names `golf/v2` beside it as its writer at
+   init), `r/<ns>/gnogolf/gnomes` (it reads store). On a chain that parks
+   deploys, each waits for its approver's `enablepkg` before the next.
+3. `REALM=gno.land/r/<ns>/gnogolf/golf/v2 REMOTE=… CHAINID=gnoland-1 scripts/publishdata.sh <key>`.
+4. The settings, as the deployer:
+   - golf: `SetPublishing(true)` once the site ships the Builder, and
+     `SetPlayURL` if the site is not `https://gnogolf.xyz/`;
+   - gnomes: `AddSeries("genesis", <data/gnomes/rows/genesis.txt>)` (about
+     1.07G gas: ask 1.3G), `SetSiteURL(<site>)`, `SetTreasury(<treasury>)`
+     and the treasury's own `AcceptTreasury`, then `SetMintOpen(true)` and
+     `OpenSale("genesis", <start>, <player hours>)`: `OpenSale` refuses
+     before the treasury has taken its role and before the site is set.
+5. The handover: on golf/v2, store and gnomes, `Transfer(<multisig>)` by the
+   deployer, then `Accept` signed by the multisig; each `Owner()` then reads
+   the multisig's address. A treasury that is the multisig took it in step 4.
+6. The site, with `NEXT_PUBLIC_REALM` the golf path (below).
+
+[docs/deploy-mainnet.md](deploy-mainnet.md) has every command, the gas,
+fees and deposits measured, onyx's way and the way back.
+
+### New rules, and back
+
+The deployed rules cannot be replaced in place: new rules go to a new path
+and take over store's writes, and the old ones can take them back the same
+way. Each step is signed by the role named (the multisig after the handover):
+
+1. Stage and deploy the new rules at a new path, for example
+   `r/<ns>/gnogolf/golf/v3`: the staged `golf/v2` folder, its `gnomod.toml`
+   module set to that path.
+2. store's owner: `Propose("<the new path>")`.
+3. The new rules' owner: their `Ready()`. Only the realm store proposed can
+   say it, once: its owner says it through golf's own `Ready` (owner only,
+   no coins). store's delay starts: `Proposed()` reads the time it ends.
+4. Three days of block time (store's `DELAY`). The old rules write until
+   then; the new rules' first write after it takes over (`Writer()` names it
+   at once). store's owner can `Cancel` before.
+5. On the new rules: `SetPublishing(true)` (closed at deploy), `SetPlayURL`
+   if need be, then `scripts/publishdata.sh` with `REALM` the new path. The
+   gnomes' owner calls `AcceptRules("<the new path>")` once the new rules
+   keep `bests`, `copies` and `holes` as golf/v2 writes them.
+6. The site: `NEXT_PUBLIC_REALM` set to the new path, and a deploy.
+7. On the old rules, once the new ones have proven themselves:
+   `SetSuccessor("<the new path>")`. It is for good: pages of rules taken
+   back later would still say the course moved.
+
+Back to the old rules: steps 2 to 6 with the old path (`Propose` it, its
+owner's `Ready`, three days, the site). Their records are the same store's:
+nothing is lost either way. A bug that cannot wait three days: store's
+`Pause` stops every write at once, `Resume` starts the paused rules again.
+
+`scripts/e2e-takeover.sh` runs both ways on a local chain, with store's
+`DELAY` cut to 30 seconds in its staged copy: golf/v2 and a copy of it at
+golf/v3, v3 proposed and ready, its takeover, then v2 proposed and ready
+again; every best saved under either is read through both.
+
+Onyx already runs an older golf/v2 over its store, with no `Ready` of its
+own: new rules go to a new path and take over as above
+(docs/backlog-mainnet.md, "The onyx redeploy").
 
 ## Deploying the site
 
@@ -128,13 +199,14 @@ storage goldens, the holes' fingerprints, the packages staged as a deploy
 takes them, the gnomes' portraits, catalogue and looks, the scene's builds
 against their golden, the wasm against the realm byte for byte, and the unit
 tests with their coverage floor. Besides the toolchain it needs TinyGo 0.42.0
-(`brew install tinygo-org/tools/tinygo`, with binaryen's `wasm-opt`) and
+(`brew install tinygo-org/tools/tinygo`, with binaryen's `wasm-opt` in PATH or in `binaryen-133/bin` beside the toolchain's folder) and
 Chrome (`CHROME` says where).
 
 After changing the physics, the course or the golf realm's simulation,
 rebuild the wasm with `npm run wasm` and commit it: `check.sh` fails until
 you do. The end-to-end runs, each on a chain of its own:
-`scripts/e2e-builder.sh` and `scripts/e2e-gnomes.sh`.
+`scripts/e2e-builder.sh`, `scripts/e2e-gnomes.sh` and
+`scripts/e2e-takeover.sh`.
 
 ## Writing a hole
 

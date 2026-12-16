@@ -14,7 +14,8 @@
 #   NEXT_PUBLIC_FAUCET    optional: where a testnet's players get free GNOT
 #                         (default https://faucet.gno.land)
 #   NEXT_PUBLIC_GNOT_URL  optional: where mainnet's players get GNOT (default
-#                         the faucet above)
+#                         none: no faucet gives mainnet GNOT, players are asked
+#                         to send some to their address)
 #   NEXT_PUBLIC_OTHER_URL the other deployment, linked from the About sheet
 #   NEXT_PUBLIC_NAMEREG   optional: the name registrar the name form links to
 #                         (found on the chain otherwise)
@@ -153,12 +154,12 @@
   status = 200
   force = true
 
-# the bot check's list (docs/leaderboards.md), replaced every 12 hours in its
-# own repo: the boards read it here, no deploy needed (web/public/flags.json,
-# empty, is what a local run reads)
+# the bot check's lists (docs/leaderboards.md), one a chain (<chain id>/flags.json),
+# replaced every 12 hours in their own repo: the boards read the one of the chain
+# they play on here, no deploy needed (a local run has none: nobody is hidden)
 [[redirects]]
-  from = "/flags.json"
-  to = "https://raw.githubusercontent.com/alexiscolin/gnogolf-flags/main/flags.json"
+  from = "/flags/:chain/flags.json"
+  to = "https://raw.githubusercontent.com/alexiscolin/gnogolf-flags/main/:chain/flags.json"
   status = 200
   force = true
 

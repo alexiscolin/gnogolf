@@ -9,7 +9,7 @@
 # The .gno files are copied as .go into a Go module named gno.land
 # (scripts/wasm/go.mod), so their import paths stay what they are:
 #   p/gnogolf/physics, course   every file but the tests (course/author and physics/build too, for the builder)
-#   p/nt/ufmt/v0                the onyx toolchain's, copied the same way
+#   p/nt/ufmt/v0                the toolchain's, copied the same way
 #   r/gnogolf/golf              the declarations the roots reach, extracted from the realm (scripts/wasm/extract);
 #                               local.go and local_builder.go, hand-written, give the realm's storage and clock
 #   gnovm/math                  the GnoVM's own math (gnovm/stdlibs/math), which the copies import in place of "math"
@@ -27,14 +27,14 @@
 # information.
 #
 # Env:
-#   GNO      the onyx gno binary, for its GNOROOT (the toolchain's: see check.sh)
+#   GNO      the gno binary, for its GNOROOT (the toolchain's: see check.sh)
 #   TINYGO   the tinygo binary (in PATH, else tinygo-0.42.0/bin/tinygo beside the toolchain's folder)
-#   WASMOPT  binaryen's wasm-opt, when not in PATH
+#   WASMOPT  binaryen's wasm-opt (in PATH, else binaryen-133/bin/wasm-opt beside the toolchain's folder)
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 here=$root/scripts/wasm
 realm=gno.land/r/gnogolf/golf/v2 # the rules the site plays
-toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/onyx}
+toolchain=${GNO_TOOLCHAIN:-${XDG_CACHE_HOME:-$HOME/.cache}/gno-toolchains/mainnet-v1.8.1}
 GNO=${GNO:-$toolchain/gno}
 TINYGO_VERSION=0.42.0
 TINYGO=${TINYGO:-$(command -v tinygo || echo "$(dirname "$toolchain")/tinygo-$TINYGO_VERSION/bin/tinygo")}
@@ -42,6 +42,9 @@ export GOTOOLCHAIN=go1.26.0
 if ! "$TINYGO" version 2>/dev/null | grep -q "^tinygo version $TINYGO_VERSION "; then
 	echo "wasm.sh: TinyGo $TINYGO_VERSION is needed (brew install tinygo-org/tools/tinygo, or set TINYGO); found: $("$TINYGO" version 2>&1 || true)" >&2
 	exit 1
+fi
+if [ -z "${WASMOPT:-}" ] && ! command -v wasm-opt >/dev/null; then
+	export WASMOPT="$(dirname "$toolchain")/binaryen-133/bin/wasm-opt"
 fi
 if ! "$TINYGO" env WASMOPT >/dev/null; then
 	echo "wasm.sh: TinyGo needs binaryen's wasm-opt, in PATH or WASMOPT" >&2
@@ -73,14 +76,14 @@ cp "$gnoroot/gnovm/stdlibs/math/native.go" "$here/gnovm/math/native.go"
 extract() {
 	o=$1 tag=$2
 	shift 2
-	f=$(cd "$here" && go run ./extract "$root/$realm" "r/gnogolf/golf/$o" entry,readHole,holeData,Period "$@")
+	f=$(cd "$here" && go run ./extract "$root/$realm" "r/gnogolf/golf/$o" entry,readHole,holeData,Period,shown "$@")
 	{ printf '//go:build %s\n\n' "$tag" && gnomath <"$here/r/gnogolf/golf/$o"; } >"$here/r/gnogolf/golf/$o.tmp"
 	mv "$here/r/gnogolf/golf/$o.tmp" "$here/r/gnogolf/golf/$o"
 	echo "$f"
 }
 aim="SimulateFrom simulateRound entry.hole"
 golf=$(extract golf.go '!builder' $aim)
-builder=$(extract golf_builder.go builder $aim HoleState Extras Weather SimulateCommit maxData newWork worstGas maxShotGas validSlug cleanName cleanText maxNote linkish jstr)
+builder=$(extract golf_builder.go builder $aim HoleState Extras Weather SimulateCommit maxData ballRadius newWork worstGas maxShotGas validSlug cleanName cleanText maxNote linkish jstr)
 if grep -rln '^import "math"$\|^	"math"$' "$here/p" "$here/r" "$here/gnovm" --include=*.go | grep -v '/gnovm/math/native.go$'; then
 	echo "wasm.sh: a file above still imports Go's math" >&2
 	exit 1

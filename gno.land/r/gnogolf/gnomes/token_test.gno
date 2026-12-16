@@ -83,4 +83,16 @@ func TestTheRoyaltyIsFivePercentToTheOwner(cur realm, t *testing.T) {
 	uassert.Equal(t, int64(50_000), amount)
 	_, _, err = RoyaltyInfo(tid, -1)
 	uassert.Error(t, err, "royalty/v0's shape: an error, not a panic")
+
+	// no royalty is promised for a gnome that does not exist, nor for an earned one, never sold
+	for _, none := range []string{itoa(common() + 1), "999999", "nope", ""} {
+		to, amount, err = RoyaltyInfo(none, 1_000_000)
+		uassert.ErrorContains(t, err, "no such gnome", none)
+		uassert.Equal(t, int64(0), amount, none)
+		uassert.Equal(t, address(""), to, none)
+	}
+	k := mintEarnedFor(alice, 1)
+	_, amount, err = RoyaltyInfo(itoa(k), 1_000_000)
+	uassert.ErrorContains(t, err, "bound to its player")
+	uassert.Equal(t, int64(0), amount)
 }

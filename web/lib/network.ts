@@ -1,11 +1,11 @@
 // Which deployment this build is, and where the other one is: one code, two
 // sites (Netlify env). The testnet plays with free faucet GNOT; mainnet's GNOT
-// is real (the faucet hub drips a little of it).
+// is real, and no faucet gives it (the faucet hub lists testnets only).
 export const NETWORK: "testnet" | "mainnet" = process.env.NEXT_PUBLIC_NETWORK === "mainnet" ? "mainnet" : "testnet";
 /** Where a testnet's players get free GNOT (NEXT_PUBLIC_FAUCET). */
 export const FAUCET = process.env.NEXT_PUBLIC_FAUCET || "https://faucet.gno.land";
-/** Where mainnet players get GNOT (NEXT_PUBLIC_GNOT_URL): the faucet hub's small drip by default. */
-export const GNOT_URL = process.env.NEXT_PUBLIC_GNOT_URL || FAUCET;
+/** Where players get GNOT (NEXT_PUBLIC_GNOT_URL): the faucet on a testnet; on mainnet "" for none, and they are asked to send GNOT to their address. Never a testnet faucet there. */
+export const GNOT_URL = process.env.NEXT_PUBLIC_GNOT_URL || (NETWORK === "mainnet" ? "" : FAUCET);
 /** Where to get Adena, the wallet. */
 export const ADENA_URL = "https://www.adena.app/";
 /** The other deployment's address ("" when there is none yet). */

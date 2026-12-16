@@ -30,3 +30,8 @@ void test("the stage's first frame is his picture's pose: on the ground, his sha
   onStage(g, 600);
   assert.ok(g.userData.body.position.y > 0.2 && g.userData.shade.scale.x < 1, "up, his shadow smaller");
 });
+
+void test("the portraits are kept a day by the browser, then served stale while refreshed for a week (netlify.toml)", () => {
+  const toml = fs.readFileSync(new URL("../../netlify.toml", import.meta.url), "utf8");
+  assert.ok(/for = "\/portraits\/\*"\s*\[headers\.values\]\s*Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"/.test(toml));
+});

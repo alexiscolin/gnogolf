@@ -14,8 +14,8 @@ import (
 // slots in store as golf/v2 keeps them, a best on each, then the Wizard
 // minted. The gnomes line below is the mint alone: the ledger's owner and
 // balance rows, the locker's, and the earned and kind rows, no cap row:
-// 3,555 bytes, 0.36 GNOT of deposit. Its gas is the cup's slots written and
-// the mint.
+// 3,555 bytes, 0.36 GNOT of deposit. Its gas is the cup's slots written, the
+// earned gnomes opened (closed at deploy) and the mint.
 func f(s string) string { return strconv.Itoa(len(s)) + ":" + s }
 
 func main(cur realm) {
@@ -35,6 +35,8 @@ func main(cur realm) {
 		store.Set(cross(cur), "holes", id, e)
 		store.Set(cross(cur), "bests", id+" assisted "+earner.String(), "4 120 7 0.5,40;0.25,30;0.1,10")
 	}
+	testing.SetRealm(testing.NewUserRealm(gnomes.Owner()))
+	gnomes.SetEarnedOpen(cross(cur), true) // the course published
 	testing.SetOriginCaller(earner)
 	testing.SetRealm(testing.NewUserRealm(earner))
 	println(gnomes.MintEarned(cross(cur), "wizard"))
@@ -49,4 +51,4 @@ func main(cur realm) {
 // gno.land/r/test/storedearned: 0
 
 // Gas:
-// 20194968
+// 20567890

@@ -4,7 +4,7 @@
 // state: the sale's phase, why a gnome can't be bought in plain words, the
 // bill before a signature, the gallery's shelf. The
 // figures are all read: no price, cap or date is written here.
-import { depositFor, feeFor, upToHundredth } from "../adena";
+import { feeFor, upToHundredth } from "../adena";
 import { GNOMES_REALM, isAddress, isObj, nums, shortAddr, strs, type Chain, type Obj } from "../chain";
 import { cap as capitalised, theWorld } from "../card";
 import { own } from "../own";
@@ -38,6 +38,9 @@ export interface Worn { player: string; id: string; name: string; tier: string; 
 export type Reason = "" | "ids" | "unknown" | "unlisted" | "later" | "taken" | "closed" | "paused" | "players-only" | "window-cap" | "cap";
 /** CanBuy(buyer, ids): what Buy would do, its own sentence (said), the sum to send; the caps left, the window's while it runs. */
 export interface CanBuy { version: number; ok: boolean; reason: Reason; said: string; total: number; left: PerTier; window: { until: number; left: PerTier } }
+/** Proof(kind, player): what MintEarned(kind) would find for player: proven (ok), the id already minted ("" none), the holes of the cups
+ *  read and those finished, some missing; reason, set when no proof can be read: "paused" (SetEarnedOpen) or "rules changed". */
+export interface Proof { kind: string; player: string; ok: boolean; minted: string; holes: number; finished: number; missing: string[]; reason?: string }
 /** equip.gno maxPlayers: the most players one WornMany reads. */
 export const MAX_PLAYERS = 50;
 
@@ -57,6 +60,7 @@ const checks = {
   held: (v: unknown): v is Held => isObj(v) && strs(v, "owner") && nums(v, "total", "next") && every(v.rows, (r) => isObj(r) && strs(r, "id", "tier", "traits")),
   worn: (v: unknown): v is Worn => isObj(v) && strs(v, "player", "id", "name", "tier", "traits") && bools(v, "equipped") && isAddress(v.player),
   wornList: (v: unknown): v is { rows: Worn[] } => isObj(v) && every(v.rows, checks.worn),
+  proof: (v: unknown): v is Proof => isObj(v) && strs(v, "kind", "player", "minted") && bools(v, "ok") && nums(v, "holes", "finished") && every(v.missing, (m) => typeof m === "string") && (v.reason === undefined || typeof v.reason === "string"),
   canBuy: (v: unknown): v is CanBuy =>
     isObj(v) && bools(v, "ok") && strs(v, "reason", "said") && nums(v, "total") && perTier(v.left) && isObj(v.window) && nums(v.window, "until") && perTier(v.window.left),
 };
@@ -114,6 +118,8 @@ export function makeShop(chain: Pick<Chain, "qjson" | "qstr">, realm = GNOMES_RE
       for (const w of (await read(`WornMany(${q(list.join(","))})`, checks.wornList)).rows) if (list.includes(w.player)) got.set(w.player, w);
       return got;
     },
+    /** What MintEarned(kind) would find for player (free); kind one of the earned kinds (the realm panics for another). */
+    proof: (kind: string, player: string) => read(`Proof(${q(kind)}, ${addr(player)})`, checks.proof),
     canBuy: async (buyer: string, ids: readonly number[]) => read(`CanBuy(${addr(buyer)}, ${q(ids.map((id) => JSON.parse(gnomeId(id)) as string).join(","))})`, checks.canBuy),
     /** A gnome's picture as the chain draws it: his TokenURI once minted, else his page (Render), which draws any
      *  gnome of a published series; the answer as the realm gives it (onchain.ts reads it). */
@@ -279,7 +285,7 @@ export function promoWords(p: Promo, now: number) {
 }
 
 /** What the buy panel says instead of buying: its button's words (off) and one note; play: the note links to a hole. */
-export interface WhyNot { button: string; note: string; play?: true }
+export interface WhyNot { button: string; note: string; play?: true; connect?: true }
 export function whyNot(r: CanBuy, c: Collection, g: Pick<Listed, "id" | "tier" | "home">, now: number): WhyNot | null {
   if (r.ok) return null;
   const t = g.tier as SaleTier, i = tierIndex(c, t), from = `From ${theWorld(g.home)}.`;
@@ -304,10 +310,70 @@ export function whyNot(r: CanBuy, c: Collection, g: Pick<Listed, "id" | "tier" |
   }
 }
 /** whyNot with no buyer to ask CanBuy for (no wallet connected): what the sale alone says, Buy's first refusals in its
- *  order (paused, no sale for his series, not opened yet), none of which reads more of a CanBuy; null while on sale. */
-export function saleWhyNot(c: Collection, g: Pick<Listed, "id" | "tier" | "home">, now: number) {
-  const sale = saleOf(c, g.id), reason: Reason = !c.open ? "paused" : !sale ? "unlisted" : now < sale.start ? "later" : "";
-  return reason ? whyNot({ ok: false, reason } as CanBuy, c, g, now) : null;
+ *  order (paused, no sale for his series, not opened yet, its players' window), none of which reads more of a CanBuy; null
+ *  while on sale. The players' window holds those with no round saved on-chain, which only a wallet tells: connect says
+ *  connecting may lift it. */
+export function saleWhyNot(c: Collection, g: Pick<Listed, "id" | "tier" | "home">, now: number): WhyNot | null {
+  const sale = saleOf(c, g.id), reason: Reason = !c.open ? "paused" : !sale ? "unlisted" : now < sale.start ? "later" : now < sale.playersUntil ? "players-only" : "";
+  const w = reason ? whyNot({ ok: false, reason, window: { until: sale ? sale.playersUntil : 0 } } as CanBuy, c, g, now) : null;
+  return w && reason === "players-only" ? { ...w, connect: true } : w;
+}
+
+/** The realm's refusals (r/gnogolf/gnomes: Buy's check, Equip, MintEarned, the ledger's) in plain words, each found by its
+ *  start after "gnomes: " (docs/specs/gui-design.md "Refusals the GUI maps to sentences"); the figures it names said as it
+ *  says them. Owner-only refusals are not here: no page sends those calls. */
+const REFUSALS: [RegExp, (m: RegExpExecArray) => string][] = [
+  [/^the sale is closed/, () => "Paused for a moment: buying picks up where it stopped."],
+  [/^this gnome is already sold/, () => "Someone bought this gnome a moment before you."],
+  [/^players only until (.+?): finish a hole first/, (m) => `Players first until ${m[1]}: save one round on-chain to buy now.`],
+  [/^the player window takes (\d+) (\w+) a wallet/, (m) => `${m[1]} ${m[2]} a wallet in the players' window: you have yours. Then open to everyone.`],
+  [/^the cap is (\d+) (\w+) a wallet/, (m) => `One wallet keeps at most ${m[1]} ${m[2]}.`],
+  [/^wrong payment, send exactly (\d+)/, (m) => `The price changed while this page was open: it is now ${gnot(Number(m[1]))} GNOT.`],
+  [/^the genesis sale closed on (.+)/, (m) => `The sale closed on ${m[1]}.`],
+  [/^the genesis sale starts before it closes/, () => "The sale is closed."],
+  [/^gnome \d+ is not on sale yet/, () => "Not on sale yet."],
+  [/^gnome \d+ is not on sale/, () => "Not on sale."],
+  [/^(name 1 to|not a gnome id|gnome .+ is named twice)/, () => "The order's gnome numbers are not ones the chain takes."],
+  [/^no such gnome/, () => "No gnome by that number."],
+  [/^not your gnome/, () => "This gnome is not in this wallet any more."],
+  [/^call this directly from your account/, () => "Only a direct call from your own account is taken."],
+  [/^earned gnomes are paused/, () => "Earned gnomes are paused for a moment."],
+  [/^rules changed/, () => "Earned gnomes are paused for a rules update."],
+  [/^already minted: /, () => "You have this earned gnome already."],
+  [/^not proven: /, () => "The chain does not see the feat yet: finish it on the course first."],
+  [/^no such earned gnome: /, () => "No earned gnome of that name."],
+  [/^an earned gnome is free/, () => "An earned gnome is free: nothing may be sent with it."],
+  [/^an earned gnome is bound/, () => "An earned gnome stays with its player: it cannot be moved."],
+  [/: cup too large for the proof/, () => "This cup is too large for the proof: the earned gnome can't be minted for now."],
+  [/^(a hole entry not as|a best not as|a store page not as|no such world)/, () => "The game's records are not in a form the proof reads: earned gnomes are paused until it is fixed."],
+  [/^no such index/, () => "No gnome at that place in the wallet."],
+];
+/** A refusal of the realm's, found in what the wallet or the chain said, in plain words; null when it holds none (then the
+ *  message is said as it is). */
+export function refusalWords(said: string) {
+  const at = said.lastIndexOf("gnomes: ");
+  if (at < 0) return null;
+  const rest = said.slice(at + 8);
+  for (const [re, words] of REFUSALS) {
+    const m = re.exec(rest);
+    if (m) return words(m);
+  }
+  return null;
+}
+/** What left the wallet after a refusal: landed, the transaction was in a block and failed there (the chain keeps its whole
+ *  network fee, tm2's ante handler takes it before the call runs; the call's coins and deposit roll back with it); else it was
+ *  refused before any block (by the wallet's or the node's check): nothing was sent. fee: ugnot, when known. */
+export const refusedCost = (landed: boolean, fee?: number | null) =>
+  !landed ? "Nothing was sent." : `Nothing was bought or changed, and the price stayed in your wallet; the network fee${fee ? ` (${gnot(fee)} GNOT)` : ""} was paid.`;
+
+/** What an earned gnome's sheet offers a player, from their Proof (null: not read): claim it, or why not, in plain words. */
+export function earnedState(p: Proof | null, earnedOpen: boolean): { claim: boolean; say: string } {
+  if (!earnedOpen || (p && p.reason === "paused")) return { claim: false, say: "Earned gnomes are paused for a moment. Your feats stay on the chain." };
+  if (!p) return { claim: false, say: "" };
+  if (p.minted) return { claim: false, say: "Yours already: minted on the chain." };
+  if (p.reason) return { claim: false, say: "Earned gnomes are paused for a rules update. Your feats stay on the chain." };
+  if (p.ok) return { claim: true, say: "The chain proves your feat: this gnome is yours to claim." };
+  return { claim: false, say: p.finished < p.holes ? `Not earned yet: ${p.finished} of ${p.holes} holes finished${p.missing.length ? ` (still to do: ${p.missing.slice(0, 3).join(", ")}${p.missing.length > 3 ? "…" : ""})` : ""}.` : "Not earned yet: the feat is not done on the course." };
 }
 
 /** Where a buy the wallet gave no hash for stands, by the gnome read again: the buyer's ("mine": it landed), another's
@@ -317,13 +383,14 @@ export const landing = (row: GnomeRow | null, me: string) => (!row || !row.owner
 /** A bill's figure as it is said, in ugnot: its parts' sum up to the hundredth of a GNOT, never under what the wallet
  *  may be asked. The one rounding rule: the review's Total, the order's button and a sheet's chain costs all say it. */
 export const totalOf = (...ugnot: number[]) => upToHundredth(ugnot.reduce((a, b) => a + b, 0));
-/** What a signature costs, in ugnot: the price, the storage deposit for bytes, the network fee for gas, both as
- *  the wallet is asked them (adena.ts depositFor, feeFor); most: their sum; total: that sum as said (totalOf);
- *  short: what the balance lacks (0 enough, null unknown). */
-export function bill({ price, bytes, storagePrice, gas, gasPrice, balance }: { price: number; bytes: number; storagePrice: number; gas: number; gasPrice: number; balance: number | null }) {
-  const deposit = depositFor(bytes, storagePrice), fee = feeFor(gas, gasPrice);
-  const most = price + deposit + fee;
-  return { price, deposit, fee, most, total: totalOf(price, deposit, fee), short: balance == null ? null : Math.max(0, most - balance) };
+/** What a signature costs, in ugnot: the price, the storage deposit for bytes (about: what the chain is expected to lock) and its cap
+ *  for cap bytes (the most it may lock: the call's max_deposit, tx.ts), the network fee for gas (adena.ts feeFor: kept whole); most:
+ *  the price, the fee and the cap; total: that sum as said (totalOf), the "at most" the chain holds the buyer to; short: what the balance
+ *  lacks for it (0 enough, null unknown). */
+export function bill({ price, bytes, cap, storagePrice, gas, gasPrice, balance }: { price: number; bytes: number; cap: number; storagePrice: number; gas: number; gasPrice: number; balance: number | null }) {
+  const deposit = Math.ceil(bytes * storagePrice), depositCap = Math.ceil(cap * storagePrice), fee = feeFor(gas, gasPrice);
+  const most = price + depositCap + fee;
+  return { price, deposit, depositCap, fee, most, total: totalOf(most), short: balance == null ? null : Math.max(0, most - balance) };
 }
 export type Bill = ReturnType<typeof bill>;
 

@@ -241,31 +241,13 @@ func drawGnome(g gnome) string {
 	b.WriteString(`</style>`)
 	drawFrame(&b, g.tier)
 
-	var shapes []shape
 	pal := palette(l)
-	trail := shapesOf(nil, artTrails(int(l[fTrail])), 0)
-	material := artMaterials(int(l[fMaterial]))
-	for _, s := range shapesOf(nil, artCore, 0) {
-		if s.key < 2 && strings.HasPrefix(material, "!") {
-			continue // the material's own body stands in
-		}
-		shapes = append(shapes, s)
+	layers := layersOf(l)
+	trail := shapesOf(nil, layerArt(layers[0].at), 0)
+	var shapes []shape
+	for _, y := range layers[1:] {
+		shapes = layerShapes(shapes, y)
 	}
-	if l[fBody] != noColour && isDark(l[fBody]) && l[fMaterial] != matLava {
-		shapes = shapesOf(shapes, artWhites, 0)
-	}
-	shapes = shapesOf(shapes, artPatterns(int(l[fPattern])), 0)
-	shapes = shapesOf(shapes, material, 0)
-	shapes = shapesOf(shapes, artHats(int(l[fHat])), l[fHat])
-	shapes = shapesOf(shapes, artBeards(int(l[fBeard])), 0)
-	wear := uint32(l[fWear])<<24 | uint32(l[fWear+1])<<16 | uint32(l[fWear+2])<<8 | uint32(l[fWear+3])
-	for k := 0; k < 32; k++ {
-		if wear&(1<<uint(k)) != 0 {
-			shapes = shapesOf(shapes, artWear(k), l[fHat])
-		}
-	}
-	shapes = shapesOf(shapes, artPieces(int(l[fPiece])), 0)
-	shapes = shapesOf(shapes, artProps(int(l[fProp])), l[fHat])
 	sort.Stable(byKey(shapes))
 
 	for _, s := range trail {
@@ -276,6 +258,143 @@ func drawGnome(g gnome) string {
 	}
 	b.WriteString(`</svg>`)
 	return b.String()
+}
+
+// A layer is one art line drawGnome paints: its index (layerArt) and the
+// hat code it moves with (shapesOf), 0 for none.
+type layer struct {
+	at  int
+	hat byte
+}
+
+// The layers' indexes: one a line of art.gno, the core twice (whole, and
+// under a material's own body).
+const (
+	layerCore         = 0
+	layerCoreBodiless = 1
+	layerWhites       = 2
+	layerHats         = 3
+	layerBeards       = layerHats + artHatsN
+	layerWear         = layerBeards + artBeardsN
+	layerPieces       = layerWear + artWearN
+	layerPatterns     = layerPieces + artPiecesN
+	layerMaterials    = layerPatterns + artPatternsN
+	layerProps        = layerMaterials + artMaterialsN
+	layerTrails       = layerProps + artPropsN
+	layerN            = layerTrails + artTrailsN
+)
+
+// layerArt is layer i's art.
+func layerArt(i int) string {
+	switch {
+	case i <= layerCoreBodiless:
+		return artCore
+	case i == layerWhites:
+		return artWhites
+	case i < layerBeards:
+		return artHats(i - layerHats)
+	case i < layerWear:
+		return artBeards(i - layerBeards)
+	case i < layerPieces:
+		return artWear(i - layerWear)
+	case i < layerPatterns:
+		return artPieces(i - layerPieces)
+	case i < layerMaterials:
+		return artPatterns(i - layerPatterns)
+	case i < layerProps:
+		return artMaterials(i - layerMaterials)
+	case i < layerTrails:
+		return artProps(i - layerProps)
+	}
+	return artTrails(i - layerTrails)
+}
+
+// layersOf is what drawGnome paints of look l: his trail first, behind him,
+// then his body (or a material's own), the whites of his eyes on a dark body,
+// his pattern, material, hat, beard, things worn, piece and prop.
+func layersOf(l look) []layer {
+	core := layerCore
+	if strings.HasPrefix(artMaterials(int(l[fMaterial])), "!") {
+		core = layerCoreBodiless // the material's own body stands in
+	}
+	out := make([]layer, 0, 9+artWearN)
+	out = append(out, layer{layerTrails + int(l[fTrail]), 0}, layer{core, 0})
+	if l[fBody] != noColour && isDark(l[fBody]) && l[fMaterial] != matLava {
+		out = append(out, layer{layerWhites, 0})
+	}
+	out = append(out, layer{layerPatterns + int(l[fPattern]), 0}, layer{layerMaterials + int(l[fMaterial]), 0},
+		layer{layerHats + int(l[fHat]), l[fHat]}, layer{layerBeards + int(l[fBeard]), 0})
+	wear := uint32(l[fWear])<<24 | uint32(l[fWear+1])<<16 | uint32(l[fWear+2])<<8 | uint32(l[fWear+3])
+	for k := 0; k < artWearN; k++ { // a bit past artWearN has no art
+		if wear&(1<<uint(k)) != 0 {
+			out = append(out, layer{layerWear + k, l[fHat]})
+		}
+	}
+	return append(out, layer{layerPieces + int(l[fPiece]), 0}, layer{layerProps + int(l[fProp]), l[fHat]})
+}
+
+// layerShapes appends layer y's shapes to out.
+func layerShapes(out []shape, y layer) []shape {
+	if y.at != layerCoreBodiless {
+		return shapesOf(out, layerArt(y.at), y.hat)
+	}
+	for _, s := range shapesOf(nil, artCore, 0) {
+		if s.key >= 2 { // 00 and 01, the body, left out
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// slotTokens are the layers' colour tokens that read a slot (slotColour),
+// each once a layer, padded to slotTokenSize with spaces: layer i's are
+// slotTokens[slotsAt[i]:slotsAt[i+1]]. Derived from art.gno at deploy by the
+// drawing's own parsing (layerShapes, splitShape), never written by hand.
+// One string, not a []string: a tenth of the deposit.
+var slotTokens, slotsAt = slotsOfLayers()
+
+// slotTokenSize is a slot token's longest: its slot, then its default, six
+// hex digits or H (the hat's).
+const slotTokenSize = 7
+
+func slotsOfLayers() (string, []int) {
+	var toks strings.Builder
+	at := []int{0}
+	for i := 0; i < layerN; i++ {
+		seen := map[string]bool{}
+		for _, s := range layerShapes(nil, layer{i, 0}) {
+			if _, tok, _, _, ok := splitShape(s.art); ok && fixedColour(tok) == "" && !seen[tok] {
+				if len(tok) != 2 && len(tok) != slotTokenSize {
+					panic("gnomes: a colour token of art.gno is neither XH nor Xrrggbb: " + tok)
+				}
+				seen[tok] = true
+				toks.WriteString((tok + "     ")[:slotTokenSize])
+			}
+		}
+		at = append(at, toks.Len())
+	}
+	return toks.String(), at
+}
+
+// lookKey is look l as drawGnome draws it but his frame and name: his
+// layers, the colour each slot they read is drawn in (an unset slot's
+// default, an unset hat's red, lava's lit eyes included), and his ink line.
+// So two looks with one key are drawn alike, and a colour no layer reads, or
+// one its slot draws unset anyway, makes no new key.
+func lookKey(l look) string {
+	pal := palette(l)
+	key := inkStyle(l)
+	for _, y := range layersOf(l) {
+		key += string(byte(y.at)) // layerN is under 256
+		for j := slotsAt[y.at]; j < slotsAt[y.at+1]; j += slotTokenSize {
+			tok := slotTokens[j : j+slotTokenSize]
+			if tok[2] == ' ' {
+				tok = tok[:2] // XH
+			}
+			key += slotColour(tok, pal)
+		}
+	}
+	return key
 }
 
 // inkStyle is the ink line's class: the gnome's thin hull, or a neon
@@ -341,12 +460,10 @@ func palette(l look) slots {
 
 // drawShape writes shape s, its colour from pal.
 func drawShape(b *strings.Builder, s shape, pal slots) {
-	kind, rest := s.art[0], s.art[1:]
-	at := strings.IndexByte(rest, ':')
-	if at < 0 {
+	kind, colour, opacity, d, ok := splitShape(s.art)
+	if !ok {
 		return
 	}
-	colour, d := rest[:at], rest[at+1:]
 	b.WriteString(`<path d="` + d + `"`)
 	if s.shift != "" && s.shift != "0 0" {
 		b.WriteString(` transform="translate(` + s.shift + `)"`)
@@ -355,10 +472,6 @@ func drawShape(b *strings.Builder, s shape, pal slots) {
 	case 'd', 'e', 'l':
 		b.WriteString(` class="` + string(kind) + `"/>`)
 		return
-	}
-	opacity := ""
-	if n := strings.IndexByte(colour, '~'); n >= 0 {
-		colour, opacity = colour[:n], colour[n+1:]
 	}
 	c := slotColour(colour, pal)
 	if kind != 'g' && kind != 'k' {
@@ -374,14 +487,42 @@ func drawShape(b *strings.Builder, s shape, pal slots) {
 	b.WriteString(`/>`)
 }
 
-// slotColour is a shape's colour: its own, or its slot's (else the slot's
-// default, which may be the hat's).
-func slotColour(tok string, pal slots) string {
+// splitShape reads a shape's art, "<kind><colour>:<path>": its kind, its
+// colour token less its opacity, the opacity's decimals and its path; false
+// when it has no path. The light's kinds (d, e, l) have no colour.
+func splitShape(art string) (kind byte, colour, opacity, d string, ok bool) {
+	at := strings.IndexByte(art[1:], ':') + 1
+	if at < 1 {
+		return 0, "", "", "", false
+	}
+	kind, colour, d = art[0], art[1:at], art[at+1:]
+	switch kind {
+	case 'd', 'e', 'l':
+		return kind, "", "", d, true
+	}
+	if n := strings.IndexByte(colour, '~'); n >= 0 {
+		colour, opacity = colour[:n], colour[n+1:]
+	}
+	return kind, colour, opacity, d, true
+}
+
+// fixedColour is a shape's colour when no slot gives it: its own, or ink for
+// none; "" when it reads a slot.
+func fixedColour(tok string) string {
 	if len(tok) == 7 && tok[0] == '#' {
 		return tok[1:]
 	}
 	if len(tok) < 2 {
 		return ink
+	}
+	return ""
+}
+
+// slotColour is a shape's colour: its own, or its slot's (else the slot's
+// default, which may be the hat's).
+func slotColour(tok string, pal slots) string {
+	if c := fixedColour(tok); c != "" {
+		return c
 	}
 	if c := pal[tok[0]]; c != "" {
 		return c

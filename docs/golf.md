@@ -39,6 +39,10 @@ The owner can:
 - **Name a successor, once** (`SetSuccessor`): the realm the course has moved
   to. It only adds a banner to the pages and a field to `Holes`; it blocks
   nothing.
+- **Say these rules are ready to take store over** (`Ready`), once store's
+  owner has proposed them: they write three days later. It is how new rules
+  take over, and how these take store back after other rules did
+  ([development.md](development.md#new-rules-and-back)).
 - **Take a community hole off the lists** (`Hide`), and put it back: a scam or
   abuse in its name or note. It stays playable, its page and data kept.
 - **Open community publishing, and close it again** (`SetPublishing`). It is
@@ -126,12 +130,17 @@ ids. `data/holes.txt` maps each slot to the realm its data was built from.
 - **Text** from a hole author (names, notes) is cleaned once, when it's
   published: one line, no control, bidi, zero-width or blank-looking
   characters (U+00AD, U+115F, U+1160, U+3164, U+FFA0, U+2800, the variation
-  selectors, the tag characters and the like), none of ``|[]<>`*_#\&~@``. A
+  selectors, the tag characters and the like), none of ``|[]<>`*_#\&~@$``
+  (`$…$` is a formula on gnoweb). A
   name is at most 40 characters and falls back to `"Untitled hole"` when no
   letter or digit is left; a note is at most 140. Skins are cut down to
   `[a-z0-9 _-]`, at most 24 bytes. Every string in JSON is escaped.
 - **Every JSON object** a read returns starts with `"version":1`. The rows
   inside a list don't.
+- **Coins**: golf takes no payment. A write sent straight from an account
+  with coins (`maketx call -send`) panics with
+  `golf: golf takes no coins: send nothing with a call`, first, before any
+  work, so none are kept where nothing could send them on. `store` refuses them the same way.
 
 ## Writes
 
@@ -147,6 +156,8 @@ and returns the new version's id (`"garden/7/v2"`).
   must be its walls' own (`course.DecodeChecked`: `Decode`, then `Exact`),
   and it must be exactly the bytes `course.Encode` would write for the hole
   it decodes to. So the same hole can't come back under another sha.
+- The ball's radius must be 0.5, the ball every client draws
+  (`golf: a hole's ball radius is 0.5`).
 - The slot must be the data's own world and order (`"garden/7"` for world
   `garden`, order 7), so a mis-edited file can't replace the wrong hole. The
   order must be a whole number from 1 to 999, and the course holds at most
@@ -196,7 +207,17 @@ The owner role, handed on in two steps.
 
 Owner only. Takes a community hole (`"<address>/<slug>"`, every version of
 it) off the lists: the hub and `Holes`, so the 3D game's too. Its rounds, page
-and data stay, `Community` still has it, and anyone can still play it by id.
+and data stay, `Community` still has it, and anyone can still play it by id,
+but its pages (the hole's and its data page), `HoleState`, `Community` and
+`Versions` show its name as `Hidden hole` and no note.
+
+Hiding is a lists-and-pages measure, not an erasure. What stays readable:
+the slug, in every id (`<address>/<slug>/vN`), in `Hidden` (which lists the
+hidden holes by alias), in `Community`, the events and the data page's links;
+the title as published, inside the GG1 data (`HoleData`'s hex, the hex on
+the data page, and any client that decodes it); the name and note in the
+rows store keeps (anyone can read store), and the publishing transaction
+itself.
 A hidden hole takes none of its author's 3 places on the lists (their next
 newest shows instead), a new version of it stays hidden, and the lists never
 read it: it leaves the index they walk, so hiding any number costs them
@@ -229,6 +250,15 @@ and hole pages show a "This course has moved" banner and `Holes` gives
 `"successor"`, while every
 play, record and publish here goes on as before. Emits `SuccessorSet`
 (`successor`). `Successor()` reads it (`""` if none).
+
+### `Ready(cur realm)`
+
+Owner only, no coins. Tells store these rules are on chain: store's
+`Ready`, called by golf itself, which store takes from the realm its owner
+proposed alone (`Propose`), once a proposal. store's three days start then
+(`DELAY`; `Proposed()` reads when they end), after which these rules' first
+write takes over. With no proposal for golf, or a second time, store
+refuses it. store emits `WriterReady` (`writer`, `at`).
 
 ### `Launch(cur realm, hole string, angle, power float64) string`
 
@@ -296,14 +326,34 @@ those already on a board included (a record sent again stays off), and panics
 if the caller has no name yet. Calling it twice changes nothing, and answers
 the same. The game sends it in
 the same transaction as the name's `Register`, and offers a "Rank them" button
-to anyone who took their name elsewhere. It reads the course's holes only, so
-its gas is the same for everyone (about 60M). Its storage grows with what it
+to anyone who took their name elsewhere. It looks the player up in each
+course hole's bests in both modes, then seats each best it finds, so its gas
+grows with those bests and with how full the boards are: on a local chain
+with the 90 holes published and boards of 50 to 1,000 players, 111M for 1
+best, 176M for 10, 691M for 115. The game sizes it by simulating the
+transaction first. Its storage grows with what it
 seats: 504 bytes a best, and about 620 once for each mode it ranks the player
 in, so about `620 + 504 × n` a mode with `n` bests (none for none).
 `Rank(mode, player)`'s `holes` gives a client `n` beforehand; it can be more
 than Claim seats while an archived hole is draining, never less. A best on a
 community or archived
 hole is not Claim's: a finish there once named puts it on that hole's board.
+
+### `ClaimHoles(cur realm, holes string) int`
+
+`Claim` without its walk of the course: about 80M of its gas on a chain,
+whatever the player holds (180 reads of the shared bests, 22M in `gno
+test`), the rest being the bests it seats. `holes` lists the current course
+holes where the caller holds a best (exact ids, space-separated, ascending,
+once each); it seats those as `Claim` would and returns the same count. The
+list is checked against the caller's standing: `Rank`'s `holes` per mode,
+less the archived holes the drain has not taken out yet, must all be in it,
+or it panics ("the list misses course holes…"), as it does for a list out of
+order, a hole twice, one that is no current course hole, or a caller with no
+name. A short list cannot pass, and a `Claim` after it changes nothing.
+Measured in `gno test`: 0.56M for no best, 5.3M for 1, 43M for 10, 128M for
+30, against `Claim`'s 22M, 26M, 63M, 142M. The game still sends `Claim`
+(docs/backlog-mainnet.md).
 
 ### `Drain(cur realm, n int) int`
 
@@ -403,6 +453,14 @@ A page of every community hole, every version of each, by id: all that
 
 ```json
 {"version":1,"rows":[<a Holes row>, …],"next":"g1…/my-hole/v2"}
+```
+
+#### `Hidden(after string, limit int) string`
+
+The community holes the owner hid (`Hide`), by alias, paged like `Records`.
+
+```json
+{"version":1,"rows":["g1…/my-hole", …],"next":""}
 ```
 
 #### `DayCandidates(after string, limit int) string`
@@ -630,7 +688,9 @@ of three shots or more, one of them not keyed (a whole degree or a power on
 player's record among the first ten of either of the hole's boards, is kept
 as the player's best and ghost, on no board and in no standing
 (`CopyNotRanked`). It never replaces a best of their own, and a round of
-their own replaces it, better or not.
+their own replaces it, better or not. A round of one or two shots is never
+taken for a copy: two players can send the same rounded shot honestly, so an
+ace or a two copied from a ghost ranks (docs/backlog-mainnet.md).
 
 The course ranking adds up each player's best on each **current course hole**:
 most holes first, then the best **score against par** (each hole's strokes
@@ -930,9 +990,9 @@ method), at the format's limits:
 | 38 timed bars (the ball pushed out of each as it comes back), in the rain | 0.72e9 |
 | 30 loop mouths rolled across, a storm's gusts | 0.87e9 |
 | 15 tunnels and 8 zigzag polygons, in the rain | 1.04e9 |
-| 160 short walls stacked beside a ball of radius 1, a hill holding it there (each test two square roots) | 0.57e9 (1.00e9 in the rain, refused) |
+| 160 short walls stacked beside a ball of radius 1, a hill holding it there (each test two square roots; a ball other than 0.5 is refused now) | 0.57e9 (1.00e9 in the rain, refused) |
 | the same above their faces (both round caps hit: four roots a wall) | 1.00e9 (1.01e9 in the rain, refused) |
-| 32 posts stacked, 4 walls round them | 0.31e9 (0.39e9 in the rain) |
+| 32 posts stacked, 4 walls round them, the ball beside them (`gno test`, publish included) | 0.28e9 in the rain; on the island 0.35e9 in a storm, up to 0.58e9 in another period's wind or storm |
 | 160 bumper walls and 32 posts caged in a corner round the ball, 8 thin hazard polygons along the far edge, in the rain: the forecast alone 1.1e9, the shot refused with no room left | 1.19e9 |
 | the same in the dry | 0.77e9 |
 | a commit of 11 taps and a full shot on 160 bumper walls round a board of ice: refused at the full shot's cap, "commit the first 11" (7 or 8 in the rain) | 0.80e9 (0.89e9) |
@@ -1005,7 +1065,7 @@ score honest through it.
   every write; anyone reads it. New rules take over **three days after** their
   code is on chain, on their own: the owner proposes their path (`Propose`),
   and once deployed they say so (their own crossing call of store's `Ready`,
-  which only they can make), so anyone reads the code that will run for three
+  which only they can make: golf's `Ready`, owner only), so anyone reads the code that will run for three
   days before it does; the owner can cancel them before, **stop every save at
   once** (Pause, for a bug: the reads go on), start the same rules again at
   once (Resume: nothing new runs), and give the role up for good (Renounce,

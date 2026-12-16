@@ -895,3 +895,54 @@ func TestDayCandidates(cur realm, t *testing.T) {
 	uassert.Equal(t, 1, strings.Count(DayCandidates(a.String(), 0), `"id":`), "a limit of 0: one key")
 	uassert.True(t, strings.Count(DayCandidates("", 1000), `"id":`) <= pageMax, "at most pageMax")
 }
+
+// A hidden hole keeps its page, data and records, but no read shows the name
+// and note it was hidden for; Hidden lists it, and Hide(false) gives them back.
+func TestAHiddenHoleShowsNoNameOrNote(cur realm, t *testing.T) {
+	defer asideCourse(cur)()
+	mal := testutils.TestAddress("mal")
+	testing.SetRealm(testing.NewUserRealm(mal))
+	PublishMine(cross(cur), "slur", hexOf(cupHole("pond", 1, "Nasty name")), "nasty note")
+	testing.SetRealm(testing.NewUserRealm(mal))
+	id := PublishMine(cross(cur), "slur", hexOf(cupHole("pond", 2, "Nasty name")), "nasty note again") // v2: v1 archived
+	slot := mal.String() + "/slur"
+	reads := func() map[string]string {
+		return map[string]string{"its page": Render(id), "its alias's": Render(slot), "the archived one's": Render(slot + "/v1"),
+			"its data page": Render(id + "/data"), "a player's": Render(id + "/" + mal.String()),
+			"HoleState": HoleState(id), "Community": Community("", 100), "Versions": Versions(slot)}
+	}
+	setOwner(deployer)
+	testing.SetRealm(testing.NewUserRealm(deployer))
+	Hide(cross(cur), slot, true)
+	for what, s := range reads() {
+		uassert.False(t, strings.Contains(strings.ToLower(s), "nasty"), what)
+	}
+	uassert.True(t, strings.Contains(HoleState(id), `"name":"Hidden hole"`))
+	uassert.True(t, strings.Contains(Hidden("", 100), `"`+slot+`"`), "Hidden lists it")
+	testing.SetRealm(testing.NewUserRealm(deployer))
+	Hide(cross(cur), slot, false)
+	uassert.False(t, strings.Contains(Hidden("", 100), `"`+slot+`"`), "and no more once shown")
+	for what, s := range reads() {
+		uassert.True(t, strings.Contains(strings.ToLower(s), "nasty"), what)
+	}
+}
+
+// Every client draws the ball at 0.5: a hole with another is refused.
+func TestABallIsHalfAUnitWide(cur realm, t *testing.T) {
+	for _, r := range []float64{0, 0.3, 1} {
+		h := cupHole("pond", 1, "Big ball")
+		h.Course.Radius = r
+		testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("bigball")))
+		urequire.AbortsContains(t, cur, "ball radius is 0.5", func() { PublishMine(cross(cur), "big", hexOf(h), "") })
+	}
+}
+
+// gnoweb draws $…$ as math: a name or note keeps no $.
+func TestTextKeepsNoFormula(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("mathy")))
+	id := PublishMine(cross(cur), "mathy", hexOf(cupHole("pond", 1, "Win $x^2$ now")), "costs $$ 5 $")
+	e := mustHole(id)
+	uassert.Equal(t, "Win x^2 now", e.name)
+	uassert.Equal(t, "costs  5", e.note)
+	uassert.False(t, strings.Contains(Render(id), "$"))
+}

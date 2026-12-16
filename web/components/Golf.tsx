@@ -2,7 +2,7 @@
 
 // The game's screen: the canvas and the game made on it, which screen shows, and what each one is given. Its parts
 // are in components/game: its hooks, one a job, and the cards and sheets of the save, the cup and the picker.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { menuLink, menuReached, onMenuLink } from "@/lib/menu";
 import { CAMS, CamButton } from "@/components/CamButton";
@@ -10,7 +10,7 @@ import { createGame, type Game, type GameOptions, type Snapshot } from "@/lib/en
 import { camlog } from "@/lib/testhooks";
 import { GNOMES, gnomeById, knowGnome, setRivalGnome, loadWardrobe, type Skin } from "@/lib/scene/gnome";
 import { NOT_BUILDER, NOT_HOLED, sortHoles } from "@/lib/community";
-import { isAddress, errorKind, REALM_PATH, RULES, suggestName, shortAddr, within, type Chain } from "@/lib/chain";
+import { isAddress, errorKind, REALM_PATH, RULES, retryIn, suggestName, shortAddr, within, type Chain } from "@/lib/chain";
 import type { ErrorKind, GfxMode } from "@/lib/engine/types";
 import { savedGfx, saveGfx } from "@/lib/engine/pace";
 import type { HoleRow, Mode } from "@/lib/types";
@@ -20,7 +20,7 @@ import { reportHole, SHARE_TAGS } from "@/lib/site";
 import { DuelFine, DuelNote } from "@/components/Duel";
 import type { Card, Cup } from "@/lib/card";
 import type { Feel } from "@/lib/feel";
-import { hasAdena, connect, current, onWalletChange, type Account } from "@/lib/adena";
+import { adenaName, hasAdena, connect, current, onWalletChange, type Account } from "@/lib/adena";
 import Title, { Hat, choresOf } from "@/components/Title";
 import Worlds, { CommunityTile, WORLDS, Emblem, worldOf } from "@/components/Worlds";
 import Community from "@/components/Community";
@@ -79,11 +79,12 @@ declare global {
   }
 }
 
-/** What stopped the start: the chain not answering, a chain with no hole, ours, or no WebGL here. */
-type FatalKind = "down" | "empty" | "bug" | "webgl";
+/** What stopped the start: the chain not answering, a chain with no hole or not the game's realm yet, ours, or no WebGL here. */
+type FatalKind = "down" | "empty" | "missing" | "bug" | "webgl";
 function fatalKind(err: unknown): FatalKind {
   const m = messageOf(err);
   if (/no hole is registered/.test(m)) return "empty";
+  if (/^package not found: /.test(m)) return "missing";
   if (errorKind(err) === "down" || /fetch|network|timed? ?out|timeout|abort|rpc|abci|http|connect|load failed|did not answer/i.test(m)) return "down";
   return "bug";
 }
@@ -95,6 +96,7 @@ const WARM_MS = 2000;
 const BANNER = {
   down: ["The course is not reachable right now", "The chain the game plays on did not answer. It may be restarting."],
   webgl: ["Your browser can't draw 3D here", "Turn on hardware acceleration in the browser's settings, then reload. The course is also playable as text on gno.land."],
+  missing: ["The course is not on this chain yet", "The game's realm is not live here yet: it may still be waiting for its approval. Try again later."],
   empty: ["No hole on this chain yet", "The chain answered, but no hole is registered on it. Try again once the course is deployed."],
   bug: ["Something went wrong", "The game hit an error in this browser. Reloading the page usually fixes it."],
   load: ["That hole did not load", "The chain did not send this hole. Try again, or pick another one from the menu."],
@@ -110,8 +112,8 @@ const BANNER = {
 const skewOf = (chain: Chain | null | undefined) => (chain ? chain.now() - Date.now() : 0);
 
 /** "Trying again in 8 s…": the start is retried on its own every 10 s. */
-function Retry({ onRetry }: { onRetry: () => void }) {
-  const [left, setLeft] = useState(10);
+function Retry({ onRetry, secs }: { onRetry: () => void; secs: number }) {
+  const [left, setLeft] = useState(secs);
   const again = useRef(onRetry);
   again.current = onRetry;
   useEffect(() => {
@@ -121,7 +123,18 @@ function Retry({ onRetry }: { onRetry: () => void }) {
   useEffect(() => {
     if (left <= 0) again.current();
   }, [left]);
-  return <p className="banner__retry">Trying again in {Math.max(0, left)} s…</p>;
+  return <p className="banner__retry">Trying again in {left > 90 ? `${Math.ceil(left / 60)} min` : `${Math.max(0, left)} s`}…</p>;
+}
+
+/** A gnokey fold whose content mounts once first opened: closed, nothing in it reads the chain. */
+function Fold({ summary, children }: { summary: string; children: ReactNode }) {
+  const [seen, setSeen] = useState(false);
+  return (
+    <details className="details gnokey" onToggle={(e) => e.currentTarget.open && setSeen(true)}>
+      <summary>{summary}</summary>
+      {seen && children}
+    </details>
+  );
 }
 
 export default function Golf() {
@@ -136,6 +149,7 @@ export default function Golf() {
   const cold = useRef<Snapshot | null>(null); // the snapshot last given to setS
   const [fatal, setFatal] = useState<{ msg: string; kind: FatalKind } | null>(null); // the game could not start
   const [boot, setBoot] = useState(0); // a retry of the start: a new game
+  const [autoTries, setAutoTries] = useState(0); // the retries on their own since the player last pressed Try again now: each waits longer (retryIn)
   const [gl, setGl] = useState<null | "lost" | "gone">(null); // the WebGL context was taken away
   // title -> game choice -> cups, or rival -> their ghosts -> gnome -> play; the title shows at once, the hole loads behind it
   // the menu's address (the Builder's and the shop's Back) opens on it from the first frame: it needs no course read
@@ -1219,13 +1233,14 @@ export default function Golf() {
                   "Adena is still working out the fee: confirm or reject it in its window."
                 ) : account && (ourNode === false || slowSign) ? (
                   <>
-                    {ourNode === false ? "Adena is on another network." : "Adena is still working out the fee."} In Adena, pick the one whose RPC is <b>{host}</b>
-                    {chainId ? <> (chain id <b>{chainId}</b>)</> : null}.
+                    {ourNode === false ? "Adena is on another network." : "Adena is still working out the fee."}{" "}
+                    {/* any node of this chain does (Adena's own mainnet is on another RPC); the playground's alone is one node */}
+                    {chainId && !(chain && networkOf(chain.rpc) === "local") ? <>In Adena, pick <b>{adenaName(chainId)}</b>.</> : <>In Adena, pick the one whose RPC is <b>{host}</b>{chainId ? <> (chain id <b>{chainId}</b>)</> : null}.</>}
                   </>
                 ) : need && funds != null ? (
                   <>
                     {funds === 0 ? "Your Adena account has no GNOT here yet." : `You need about ${need.toFixed(2)} more GNOT.`}{" "}
-                    {chain && networkOf(chain.rpc) === "local" ? "Fund it from the node's test account." : account && <GetGnot address={account.address} href={mainnet ? GNOT_URL : FAUCET} label={`Get ${mainnet ? "" : "free test "}GNOT (${chainId}) ↗`} />}
+                    {chain && networkOf(chain.rpc) === "local" ? "Fund it from the node's test account." : account && <>{mainnet && !GNOT_URL && "Send GNOT to it from an exchange or another wallet. "}<GetGnot address={account.address} href={mainnet ? GNOT_URL : FAUCET} label={`Get ${mainnet ? "" : "free test "}GNOT (${chainId}) ↗`} /></>}
                   </>
                 ) : null;
               // (once saved, the saved line says the name too)
@@ -1283,10 +1298,9 @@ export default function Golf() {
             {!played && !closed && !phoneOnly && <Gnokey s={s} chain={game.current && game.current.chain} price={gasPrice} chainId={chainId} me={me} onSent={gnokeySaved} />}
             {/* no account to know the player by: their name with gnokey too (its Claim ranks the rounds saved before it) */}
             {!account && !phoneOnly && s.official && game.current && (
-              <details className="details gnokey">
-                <summary>Rank it: take your gno.land name with gnokey</summary>
+              <Fold summary="Rank it: take your gno.land name with gnokey">
                 <NameForm chain={game.current.chain} account={null} chainId={chainId} price={gasPrice} lead="Your name on the board" onNamed={() => {}} folded />
-              </details>
+              </Fold>
             )}
             {/* the gnomes' sale, one quiet line at the card's foot (never among its actions) */}
             {shopOn && <PromoLine promo={promo} now={promoNow} onOpen={() => openShop()} />}
@@ -1458,7 +1472,7 @@ export default function Golf() {
             <Dialog className="banner__in">
               <h2 id="banner-title">{TEXT[0]}</h2>
               <p>{TEXT[1]}</p>
-              {fatal && (kind === "down" || kind === "empty") && <Retry onRetry={() => (setFatal(null), setBoot((b) => b + 1))} />}
+              {fatal && (kind === "down" || kind === "empty" || kind === "missing") && <Retry secs={retryIn(autoTries)} onRetry={() => (setAutoTries((n) => n + 1), setFatal(null), setBoot((b) => b + 1))} />}
               {kind === "webgl" && cfg && (
                 <p><a href={`${cfg.web}${REALM_PATH}`} target="_blank" rel="noopener noreferrer">Play it as text on gno.land ↗</a></p>
               )}
@@ -1473,8 +1487,8 @@ export default function Golf() {
               )}
               <div className="banner__row">
                 {fatal ? (
-                  kind === "down" || kind === "empty"
-                    ? <Button variant="primary" onClick={() => (setFatal(null), setBoot((b) => b + 1))}>Try again now</Button>
+                  kind === "down" || kind === "empty" || kind === "missing"
+                    ? <Button variant="primary" onClick={() => (setAutoTries(0), setFatal(null), setBoot((b) => b + 1))}>Try again now</Button>
                     : <Button variant="primary" onClick={() => window.location.reload()}>Reload</Button>
                 ) : kind === "load" ? (
                   <Button variant="primary" onClick={() => { g!.clearError(); if (holeNow) void g!.load(holeNow); }}>Try again</Button>

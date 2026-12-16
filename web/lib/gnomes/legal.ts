@@ -58,7 +58,7 @@ const salePeriod = (closesAt: number, now: number) =>
   closesAt ? `The genesis sale closes on ${utcDate(closesAt, now)} (${jstDate(closesAt)}).` : "The genesis sale has no closing date: it runs until sold out, unless one is announced later.";
 
 /** An order: the gnome, the address, the sale's closing, and its bill's figures (shop.ts bill: its total the one the button says too). */
-interface Order extends Pick<Bill, "price" | "deposit" | "fee" | "total"> { name: string; id: number; tier: string; n: number; address: string; closesAt: number; now: number }
+interface Order extends Pick<Bill, "price" | "deposit" | "depositCap" | "fee" | "total"> { name: string; id: number; tier: string; n: number; /** null: no wallet connected (the gnokey route) */ address: string | null; closesAt: number; now: number }
 type Term = [label: string, term: string];
 /** The order, term by term, grouped for reading and none left out: its total first; what is paid (the item,
  *  its price, the deposit and fee "about", the payment); then the terms (delivery, sale period, cancellation, nature,
@@ -69,11 +69,11 @@ export function review(o: Order): { total: Term; pay: Term[]; terms: Term[] } {
     pay: [
       ["Item", `${o.name} (#${o.id}, ${tierName(o.tier)}), ${o.n} ${o.n === 1 ? "item" : "items"}`],
       ["Price", `${gnot(o.price)} GNOT`],
-      ["Other costs", `Storage deposit about ${about(o.deposit)} GNOT (held by the chain, returned if you burn the gnome) + network fee about ${about(o.fee)} GNOT. Neither is paid to us.`],
+      ["Other costs", `Storage deposit about ${about(o.deposit)} GNOT, at most ${about(o.depositCap)} (held by the chain, returned if you burn the gnome) + network fee ${about(o.fee)} GNOT. Neither is paid to us.`],
       ["Payment", "Paid now, in GNOT, from your own wallet, in the transaction you sign."],
     ],
     terms: [
-      ["Delivery", `Delivered at once to ${shortAddr(o.address, 6)}, in the same transaction.`],
+      ["Delivery", `Delivered at once to ${o.address ? shortAddr(o.address, 6) : "the account that signs"}, in the same transaction.`],
       ["Sale period", salePeriod(o.closesAt, o.now)],
       ["Cancellation", "No returns, cancellations or refunds once the transaction is final, except where the law requires them."],
       ["Nature", "Cosmetic only. No gameplay advantage. Not an investment."],
@@ -88,15 +88,17 @@ export const orderButton = (total: number) => `Order with obligation to pay (${g
  *  us; the word a newcomer reads first, the chain's after it), said as the bill says a figure. */
 export const chainCosts = ({ deposit, fee }: Pick<Bill, "deposit" | "fee">) => `+ ≈${gnot(totalOf(deposit, fee))} GNOT chain costs: a ${gnot(totalOf(deposit))} deposit, returned if you ever destroy (burn) the gnome`;
 
-interface Receipt extends Order { at: number; hash: string; realm: string; chainId: string; consents: readonly string[] }
+/** paid: what the transaction really cost (tx.ts readPaid), null when the chain did not say: then the figures are the order's, said as estimates. */
+interface Receipt extends Order { at: number; hash: string; realm: string; chainId: string; consents: readonly string[]; paid: { fee: number; deposit: number } | null }
 /** The receipt, a line each: what the buyer prints or saves. consents: the boxes shown and ticked, word for word. */
 export function receipt(r: Receipt) {
   return [
     `Seller: ${SELLER.name}, ${SELLER.address}, ${SELLER.email}`,
     `Date and time: ${r.at ? stamp(r.at) : "(the block's, on the chain)"}`,
     `Item: ${r.name}, #${r.id}, ${tierName(r.tier)}. Contract ${r.realm}`,
-    `Price paid: ${gnot(r.price)} GNOT (+ network fee ${about(r.fee)} GNOT, storage deposit ${about(r.deposit)} GNOT held by the chain)`,
-    `Delivered to: ${r.address}`,
+    r.paid ? `Price paid: ${gnot(r.price)} GNOT (+ network fee ${gnot(r.paid.fee)} GNOT, storage deposit ${gnot(r.paid.deposit)} GNOT held by the chain)`
+      : `Price paid: ${gnot(r.price)} GNOT (+ network fee and storage deposit, estimated: fee about ${about(r.fee)} GNOT, deposit at most ${about(r.depositCap)} GNOT held by the chain; your wallet's history has the exact figures)`,
+    `Delivered to: ${r.address || "the account that signed"}`,
     `Sale period: ${salePeriod(r.closesAt, r.now)}`,
     `Transaction: ${r.hash || "in your wallet's history"} (permanent record on ${r.chainId})`,
     `Terms accepted: Terms of Sale version ${TERMS_VERSION}`,

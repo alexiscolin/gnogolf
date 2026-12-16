@@ -18,6 +18,8 @@ var (
 	selfAddr = chain.PackageAddress("gno.land/r/gnogolf/gnomes")
 )
 
+const testSite = "https://golf.example.org/"
+
 // fresh is a new collection owned by the deployer: the placeholder genesis
 // published and on sale with no player window, no closing date, the mint open.
 func fresh(t *testing.T, rlm realm) {
@@ -27,13 +29,18 @@ func fresh(t *testing.T, rlm realm) {
 	}
 }
 
-// published is a new collection with the placeholder genesis published.
+// published is a new collection with the placeholder genesis published,
+// ready to sell.
 func published(_ *testing.T, rlm realm) {
 	setUp(0, rlm, deployer)
+	ready()
 	if err := addSeries(genesisName, placeholderGenesis()); err != nil {
 		panic(err)
 	}
 }
+
+// ready is a treasury taken and a site set, as no sale opens before.
+func ready() { treasuryTaken, siteURL = true, testSite }
 
 // skip moves block time on by at least seconds (a block is 5 seconds).
 func skip(seconds int64) { testing.SkipHeights(seconds/5 + 1) }
@@ -41,7 +48,7 @@ func skip(seconds int64) { testing.SkipHeights(seconds/5 + 1) }
 // placeholderGenesis stands in for the designer's catalogue
 // (data/gnomes.json), laid out as it is: seven worlds, each its 72 Commons,
 // then its Rares, Epics and Legendary (the first worlds take the remainder).
-// Names "Gnome <id>", traits "v0.<id>".
+// Names "Gnome <id>", traits lookFor(id).
 func placeholderGenesis() string {
 	var b strings.Builder
 	id := int64(1)
@@ -68,12 +75,21 @@ func placeholderRows(first int64, supply [len(tiers)]int64) string {
 	id := first
 	for i := range tiers {
 		for n := int64(0); n < supply[i]; n++ {
-			b.WriteString(itoa(id) + "|" + tiers[i].name + "|Gnome " + itoa(id) + "|v0." + itoa(id) + "\n")
+			b.WriteString(itoa(id) + "|" + tiers[i].name + "|Gnome " + itoa(id) + "|" + lookFor(id, i) + "\n")
 			id++
 		}
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
+
+// lookFor is a look of tier's own for id (under 87,248): its hat, hat
+// colour, beard and pattern from id, the rest plain, so no earned gnome's.
+func lookFor(id int64, tier int) string {
+	return "0101" + hexByte(tier+1) + "000000" + hexByte(int(id%19)) + hexByte(int(id/1064%82)) + "ff" + hexByte(int(id/19%8)) +
+		"ffff" + hexByte(int(id/152%7)) + "ff00000000ff00ff00ff00ff00ff00ff"
+}
+
+func hexByte(n int) string { return string(hexDigits[n>>4]) + string(hexDigits[n&15]) }
 
 // genesisTotal is the size of the genesis: its tiers added up.
 func genesisTotal() int64 {
