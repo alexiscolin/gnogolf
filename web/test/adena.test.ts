@@ -1007,6 +1007,14 @@ test("gnokeyName: Register (the name quoted) then Claim, two calls at their own 
   for (const used of [undefined, null]) assert.deepEqual(gnokeyName({ registrar: REG, realm: REALM, name: "nym-golfer123", used, bests: null, price: 0.001, chainId: CHAIN, rpc: RPC }), [reg]);
 });
 
+test("gnokeyName, gnokeyClaim: -max-deposit at the chain's storage price when read, BYTE_PRICE's otherwise", () => {
+  const at = { realm: REALM, bests: 3, price: 0.001, chainId: CHAIN, rpc: RPC };
+  assert.match(gnokeyName({ ...at, registrar: REG, name: "nym-golfer123", storage: 300 })[1], new RegExp(` -max-deposit ${claimDeposit(3, 300)}ugnot `));
+  assert.match(gnokeyClaim({ ...at, storage: 300 })[0], new RegExp(` -max-deposit ${claimDeposit(3, 300)}ugnot `));
+  assert.match(gnokeyClaim(at)[0], new RegExp(` -max-deposit ${claimDeposit(3)}ugnot `));
+  assert.notEqual(claimDeposit(3, 300), claimDeposit(3));
+});
+
 // Claim sent alone on a local v1.8.1 chain, the 90 holes published, 58 played by 50 to 1,000 players a board (r4/claim.tsv):
 // an out-of-gas Claim pays its whole fee, so the formula, asked when the page cannot simulate, is half again over each.
 test("claimGas: at least 1.5x Claim's gas on populated boards at every size measured, a whole course's when the bests are not known", () => {

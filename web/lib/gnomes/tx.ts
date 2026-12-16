@@ -4,6 +4,7 @@
 // call as a gnokey line. Loaded with the shop: the game's first load carries none of it.
 import { send, feeFor, fieldsOf, gnokeyCall, gnokeyOn, simAsk, simCost, upToHundredth, PRICE, type GnokeyAt, type SimCall } from "../adena";
 import { BYTE_PRICE, isAddress, PKG_PATH, type Chain } from "../chain";
+import { UNLOCKS } from "../card";
 import { refusalWords, refusedCost } from "./shop";
 
 // What each call asks when the chain cannot simulate it first (an account that never sent a transaction has no public
@@ -40,11 +41,9 @@ const sized = (sim: Sim | null | undefined, gas: number, bytes: number) =>
   sim ? { gas: simAsk(sim.gas), bytes: sim.bytes, cap: capOf(sim.bytes) } : { gas, bytes, cap: capOf(bytes) };
 /** config.gno maxBatch: the most ids one Buy takes. */
 export const MAX_BATCH = 5;
-/** earned.gno earnedKinds: what MintEarned takes. */
-export const EARNED_KINDS = ["wizard", "viking", "golden", "pirate", "diver", "baker", "mayor", "king", "miner"] as const;
 /** How a call is sized: first, the wallet holds no gnome yet (or it is not known): its first stores more; sim, the chain's simulation of it. */
 export interface Sizing { first?: boolean; sim?: Sim | null }
-/** The gnomes' calls, checked: an id a whole number, a list 1 to MAX_BATCH of them once each, coins a whole ugnot amount, a kind one of EARNED_KINDS. */
+/** The gnomes' calls, checked: an id a whole number, a list 1 to MAX_BATCH of them once each, coins a whole ugnot amount, a kind one of UNLOCKS' (earned.gno earnedKinds: what MintEarned takes). */
 export const gnomeCall = {
   buy: (ids: readonly number[], total: number, { first = true, sim }: Sizing = {}): GnomeCall => {
     if (!ids.length || ids.length > MAX_BATCH || new Set(ids).size !== ids.length) throw new Error(NOTHING);
@@ -53,7 +52,7 @@ export const gnomeCall = {
   /** null takes it off: everyone sees the best again */
   equip: (id: number | null, { sim }: Sizing = {}): GnomeCall => ({ func: "Equip", args: [id === null ? "" : gnomeNo(id)], send: 0, ...sized(sim, GNOME_TX.equip.gas, GNOME_TX.equip.bytes) }),
   earned: (kind: string, { first = true, sim }: Sizing = {}): GnomeCall => {
-    if (!EARNED_KINDS.some((k) => k === kind)) throw new Error(NOTHING);
+    if (!Object.hasOwn(UNLOCKS, kind)) throw new Error(NOTHING);
     return { func: "MintEarned", args: [kind], send: 0, ...sized(sim, GNOME_TX.earned.gas, GNOME_TX.earned.bytes(first)) };
   },
 };

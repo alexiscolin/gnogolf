@@ -660,15 +660,15 @@ export const claimAsk = (used: number | null | undefined, bests?: number | null)
  *  transaction: the Claim alone uses less, Register's own reads and writes being in it); Register alone when no Claim fits a transaction, and when
  *  neither is known (no key's address): a Claim then would ask a whole course's gas (1.9e9, its fee kept whole) for what is mostly under 0.2e9.
  *  [] for a name or a registrar not of their shape. */
-export function gnokeyName({ registrar, realm, name, pay = 0, used, bests, price = PRICE, chainId, rpc }: GnokeyAt & { registrar: string; realm: string; name: string; pay?: number; used?: number | null; bests?: number | null }) {
+export function gnokeyName({ registrar, realm, name, pay = 0, used, bests, storage, price = PRICE, chainId, rpc }: GnokeyAt & { registrar: string; realm: string; name: string; pay?: number; used?: number | null; bests?: number | null; storage?: number }) {
   if (!PKG_PATH.test(registrar) || !PKG_PATH.test(realm) || !nameShape(name) || !Number.isSafeInteger(pay) || pay < 0) return [];
   const sized = used === Infinity || simmed(used) || (Number.isSafeInteger(bests) && (bests as number) >= 0);
   const on = gnokeyOn(chainId, rpc), claim = sized ? claimAsk(used, bests) : Infinity, reg = gnokeyCall(registrar, "Register", [`'${name}'`], REGISTER_GAS, price, on, pay);
-  return claim === Infinity ? [reg] : [reg, gnokeyCall(realm, "Claim", [], claim, price, on, 0, claimDeposit(bests))];
+  return claim === Infinity ? [reg] : [reg, gnokeyCall(realm, "Claim", [], claim, price, on, 0, claimDeposit(bests, storage))];
 }
-/** golf's Claim with gnokey: ranks the rounds saved before a name. used and bests: claimAsk's; [] when it cannot fit a transaction. */
-export const gnokeyClaim = ({ realm, used, bests, price = PRICE, chainId, rpc }: GnokeyAt & { realm: string; used?: number | null; bests?: number | null }) =>
-  PKG_PATH.test(realm) && claimAsk(used, bests) < Infinity ? [gnokeyCall(realm, "Claim", [], claimAsk(used, bests), price, gnokeyOn(chainId, rpc), 0, claimDeposit(bests))] : [];
+/** golf's Claim with gnokey: ranks the rounds saved before a name. used and bests: claimAsk's; storage: ugnot a byte (claimDeposit's); [] when it cannot fit a transaction. */
+export const gnokeyClaim = ({ realm, used, bests, storage, price = PRICE, chainId, rpc }: GnokeyAt & { realm: string; used?: number | null; bests?: number | null; storage?: number }) =>
+  PKG_PATH.test(realm) && claimAsk(used, bests) < Infinity ? [gnokeyCall(realm, "Claim", [], claimAsk(used, bests), price, gnokeyOn(chainId, rpc), 0, claimDeposit(bests, storage))] : [];
 /** A tip with gnokey: one plain send of gnot, one of TIPS, to the realm's owner. */
 export const gnokeyTip = ({ to, gnot, price = PRICE, chainId, rpc }: GnokeyAt & { to: string; gnot: number }) =>
   isAddress(to) && TIPS.some((t) => t === gnot)

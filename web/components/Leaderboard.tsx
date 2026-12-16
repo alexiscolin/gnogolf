@@ -798,6 +798,17 @@ export function useNameCheck(chain: Chain | null, stem: string, via: "save" | "f
 }
 export type NameCheck = ReturnType<typeof useNameCheck>;
 
+/** The chain's storage price, ugnot a byte: BYTE_PRICE until read, or when it cannot be. */
+function useStorage(chain: Chain) {
+  const [byte, setByte] = useState(BYTE_PRICE);
+  useEffect(() => {
+    let live = true;
+    void chain.storagePrice().then((b) => live && setByte(b), () => {});
+    return () => void (live = false);
+  }, [chain]);
+  return byte;
+}
+
 /** The bests golf's Claim would seat for player: its course standings' holes in both modes; null while not read (adena.ts claimGas). */
 function useBests(chain: Chain, player: string | null | undefined) {
   const [n, setN] = useState<{ player: string; n: number } | null>(null);
@@ -828,9 +839,10 @@ export function NameForm({ chain, account, chainId, price, lead, onNamed, typed,
   // the registrar, as registerName's: the link under the form, and gnokey's paste
   const [reg, setReg] = useState("");
   const [pay, setPay] = useState<number | null>(null); // what Register asks, in ugnot; null: not read (Register refuses any other amount)
+  const storage = useStorage(chain); // gnokey's -max-deposit
   // the bests Claim seats, the fee sized on them: the account's, or gnokey's key's once its address is given
   const [keyAddr, addrField] = useKeyAddress("so the paste also ranks the rounds you saved before (golf's Claim), its fee sized on them. Without it, the paste takes the name alone.");
-  const bests = useBests(chain, account || keyAddr);
+  const bests = useBests(chain, typed ? null : account || keyAddr); // typed (a save's card): the save sizes its own
   // gnokey's Claim asks what Register and Claim use simulated in one transaction (adena.ts gnokeyName), else claimGas(bests)
   const free = !!reg && pay != null && !!stem && !hint && why === "";
   const used = useSimGas(chain, typed ? null : account || keyAddr, free ? [[reg, "Register", [name], pay], [chain.realm, "Claim", []]] : null);
@@ -852,7 +864,7 @@ export function NameForm({ chain, account, chainId, price, lead, onNamed, typed,
   };
   const take = async (e: FormEvent) => {
     e.preventDefault();
-    if (!account || hint || !stem) return;
+    if (!account || !free || used === undefined) return; // as the button: a name found free, its simulation answered
     setErr(null);
     setBusy(true);
     try {
@@ -891,7 +903,8 @@ export function NameForm({ chain, account, chainId, price, lead, onNamed, typed,
           <span aria-hidden="true">nym-</span>
           <input value={stem} onChange={(e) => (setErr(null), setStem(e.target.value.toLowerCase().replace(/^nym-/, "").trim()))} aria-label="Your gno.land name, after nym-" placeholder="golfer123" spellCheck={false} autoCapitalize="off" autoComplete="off" maxLength={16} />
         </label>
-        {!typed && account && <Button variant="chain" type="submit" disabled={busy || !!hint || !stem}>{busy ? "Adena…" : "Get this name"}</Button>}
+        {/* the simulation not answered yet: the fee would be sized for a whole course (nameGas(null), 1.9 GNOT kept) */}
+        {!typed && account && <Button variant="chain" type="submit" disabled={busy || !free || used === undefined}>{busy ? "Adena…" : "Get this name"}</Button>}
       </span>
       <small className={bad ? "nameform__err" : !stem || hint || why === undefined ? "" : "nameform__ok"} aria-live="polite">
         {typed && !stem
@@ -913,7 +926,7 @@ export function NameForm({ chain, account, chainId, price, lead, onNamed, typed,
     {!typed && (
       <GnokeyTx chain={chain} open={!account} summary={folded ? null : account ? "Take it with gnokey instead" : "Take it with gnokey"}
         // only a name the form found free goes in (its checks, then the registrar's shape again)
-        plan={(at) => (free ? gnokeyName({ registrar: reg, realm: chain.realm, name, pay, used, bests, rpc: chain.rpc, ...at }) : [])} hold={used === undefined}
+        plan={(at) => (free ? gnokeyName({ registrar: reg, realm: chain.realm, name, pay, used, bests, storage, rpc: chain.rpc, ...at }) : [])} hold={used === undefined}
         why={!reg ? "This chain has no name registrar." : pay == null ? "The name's price is not read yet: try again in a moment." : "Type a name the chain takes first."}
         onSent={account ? () => void sent() : undefined}
         web={<>Or use their forms on gno.land: {reg && <><a href={chain.helpURL(reg, "Register")} target="_blank" rel="noopener noreferrer">Register ↗</a>, then </>}<a href={chain.helpURL(chain.realm, "Claim")} target="_blank" rel="noopener noreferrer">Claim ↗</a> (it ranks the rounds you saved before).</>}>
@@ -962,9 +975,10 @@ function ClaimRounds({ chain, me, mode, onDone }: { chain: Chain; me: string; mo
 
 /** golf's Claim as a gnokey paste, or on its gnoweb form: the rounds saved before a name, ranked. Its gas from used (useSimGas's), else claimGas(bests). */
 function ClaimGnokey({ chain, used, bests, summary, onSent }: { chain: Chain; used: number | null | undefined; bests: number | null; summary: string; onSent?: () => void }) {
+  const storage = useStorage(chain);
   return (
     <GnokeyTx chain={chain} summary={summary} onSent={onSent} hold={used === undefined}
-      plan={(at) => gnokeyClaim({ realm: chain.realm, used, bests, rpc: chain.rpc, ...at })}
+      plan={(at) => gnokeyClaim({ realm: chain.realm, used, bests, storage, rpc: chain.rpc, ...at })}
       why={used === Infinity ? "Too many rounds to rank in one transaction: each is ranked at your next finish on its hole." : "This game's realm is not one gnokey can call."}
       web={<a href={chain.helpURL(chain.realm, "Claim")} target="_blank" rel="noopener noreferrer">Or use its form on gno.land ↗</a>} />
   );

@@ -4,7 +4,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import {
-  makeChain, errorKind, undeclared, isAddress, isHoleId, isSlug, safeEndpoint, pullShot, shotOf, roundShots, RULES, REALM_PATH, pkgsPath, storePath, isRealmPath, DEFAULT_RPC, BYTE_PRICE, landed, retryIn, NAME_PRICE_UNREAD,
+  makeChain, errorKind, undeclared, isAddress, isHoleId, isSlug, safeEndpoint, pullShot, shotOf, roundShots, RULES, REALM_PATH, pkgsPath, storePath, isRealmPath, DEFAULT_RPC, BYTE_PRICE, landed, bootRetrySecs, NAME_PRICE_UNREAD,
 } from "../lib/chain.ts";
 
 // What a Tendermint node answers, built by hand: no fixture files, since
@@ -1163,6 +1163,6 @@ test("a realm not live on the chain (not deployed, or parked) is refused in word
   });
 });
 
-test("retryIn: a start that failed is tried again in 10 s, then 30 s, then every 5 minutes, not every 10 s forever", () => {
-  assert.deepEqual([0, 1, 2, 3, 50].map(retryIn), [10, 30, 300, 300, 300]);
+test("bootRetrySecs: a start that failed is tried again in 10 s, then 30 s, then every 5 minutes, not every 10 s forever", () => {
+  assert.deepEqual([0, 1, 2, 3, 50].map(bootRetrySecs), [10, 30, 300, 300, 300]);
 });

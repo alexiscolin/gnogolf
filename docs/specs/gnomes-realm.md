@@ -1138,7 +1138,8 @@ shop's words, are in the legal drafts, kept out of the repo.
   owner refused by `init`. `SetSiteURL` refuses a non-`https://` URL, 129
   bytes and a control byte; `TokenMetadata`'s `external_url` follows it.
   After `Renounce`, every setter refused, the opened sales still on sale
-  until the close. `Sweep` sends the realm's whole balance to the treasury.
+  until the close. `Sweep` sends all the realm holds of one named denom to
+  the treasury.
 - Earned: a test cannot make course slots through golf/v2 (under `gno test`
   golf has no owner, `setUp` in `golf/v2/owner.gno`, and only the owner
   publishes into slots), so the proof reads store through one small

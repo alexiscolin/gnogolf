@@ -195,6 +195,10 @@ same but for `gnomod.toml`, store is older but has all gnomes and golf call.
 So the new rules go to a new path and take over (docs/backlog-mainnet.md,
 "The onyx redeploy"):
 
+0. Before the migration, check that every onyx v1 hole imports:
+   `ImportHole` goes through `decodeData`, which now refuses a ball radius
+   other than 0.5. Each current v1 version's `HoleData`, read with qeval,
+   run through golf's `decodeData` in a throwaway `gno test`: none may panic.
 1. `export STAGE=/tmp/stage-onyx`, then `GNO_TOOLCHAIN=<rc.2 toolchain folder> scripts/stage.sh $NS $STAGE`
    (the folder built like the mainnet one, so its gnohome is used too);
    copy its `golf/v2` folder to `golf/v3`, its `gnomod.toml` module set to

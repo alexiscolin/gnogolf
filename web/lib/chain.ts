@@ -49,7 +49,7 @@ export const NAME_PRICE_UNREAD = "The name's price could not be read from the ch
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Seconds before the n-th retry on its own (0: the first) of a start that failed: 10, 30, then every 5 minutes, for a chain or a realm that may be
  *  away for days (a realm waiting for its approval). A player's Try again now starts over at 10. */
-export const retryIn = (n: number) => [10, 30][n] ?? 300;
+export const bootRetrySecs = (n: number) => [10, 30][n] ?? 300;
 /** p, or a rejection once ms have gone by. */
 export function within<T>(p: Promise<T>, ms = 4000): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;

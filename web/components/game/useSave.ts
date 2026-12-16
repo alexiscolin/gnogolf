@@ -93,12 +93,13 @@ export function useSave({ game, cfg, s, holedNow, allList, chainId, chainUp, acc
   const nameCheck = useNameCheck(askName && game.current ? game.current.chain : null, nameStem, "save");
   const typed = { check: nameCheck, set: setNameStem };
   const saveName = askName && nameStem && nameCheck.ready ? nameCheck.name : null;
-  const nameReady = !askName || nameCheck.ready;
   // No finish yet on the course in this mode: a dearer first save. A name's Claim seats every best of the player's.
   const firstOnCourse = !!onCourse && onCourse[saveMode] === 0;
   const bests = onCourse ? { ...onCourse, [saveMode]: onCourse[saveMode] + (saved === true ? 0 : 1) } : { assisted: 0, pro: 0, [saveMode]: 1 };
   // what the name's Claim seats: unknown (its most) until the player's standings are read
   const claimed = onCourse ? bests.assisted + bests.pro : null;
+  // a name goes only once they are: unread, its Claim would ask a whole course's gas (nameGas(null), 1.9 GNOT kept)
+  const nameReady = !askName || (nameCheck.ready && (!saveName || claimed != null));
   // the gas of every commit, the name included
   const saveGas = toSave ? roundGas(toSave, toSave.shots.length) + (saveName ? nameGas(claimed) : 0) : 0;
   const saveDeposit = depositOf(saved, bytePrice, firstOnCourse, toSave ? toSave.strokes : 0) + (saveName ? nameBytes([bests.assisted, bests.pro]) * bytePrice : 0);
@@ -265,6 +266,7 @@ export function useSave({ game, cfg, s, holedNow, allList, chainId, chainUp, acc
       // A round of the player's left under way here: the first commit abandons it, or this one would go on from where it lies.
       const under = !!(await within(roundHere()));
       // the name typed on the card goes in the first signature, before the round
+      if (name && claimed == null) return land({ at: "refused", error: "Your saved rounds are still being read: save again in a moment.", stale: false });
       const named = name ? { registrar: await within(chain.nameReg()), name, pay: await within(chain.namePrice(true)), bests: claimed, storage: await within(chain.storagePrice()).catch(() => BYTE_PRICE) } : null;
       at.parts = parts.length;
       said("sent");

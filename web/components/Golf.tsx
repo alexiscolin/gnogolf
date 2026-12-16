@@ -10,7 +10,7 @@ import { createGame, type Game, type GameOptions, type Snapshot } from "@/lib/en
 import { camlog } from "@/lib/testhooks";
 import { GNOMES, gnomeById, knowGnome, setRivalGnome, loadWardrobe, type Skin } from "@/lib/scene/gnome";
 import { NOT_BUILDER, NOT_HOLED, sortHoles } from "@/lib/community";
-import { isAddress, errorKind, REALM_PATH, RULES, retryIn, suggestName, shortAddr, within, type Chain } from "@/lib/chain";
+import { isAddress, errorKind, REALM_PATH, RULES, bootRetrySecs, suggestName, shortAddr, within, type Chain } from "@/lib/chain";
 import type { ErrorKind, GfxMode } from "@/lib/engine/types";
 import { savedGfx, saveGfx } from "@/lib/engine/pace";
 import type { HoleRow, Mode } from "@/lib/types";
@@ -149,7 +149,7 @@ export default function Golf() {
   const cold = useRef<Snapshot | null>(null); // the snapshot last given to setS
   const [fatal, setFatal] = useState<{ msg: string; kind: FatalKind } | null>(null); // the game could not start
   const [boot, setBoot] = useState(0); // a retry of the start: a new game
-  const [autoTries, setAutoTries] = useState(0); // the retries on their own since the player last pressed Try again now: each waits longer (retryIn)
+  const [autoTries, setAutoTries] = useState(0); // the retries on their own since the player last pressed Try again now: each waits longer (bootRetrySecs)
   const [gl, setGl] = useState<null | "lost" | "gone">(null); // the WebGL context was taken away
   // title -> game choice -> cups, or rival -> their ghosts -> gnome -> play; the title shows at once, the hole loads behind it
   // the menu's address (the Builder's and the shop's Back) opens on it from the first frame: it needs no course read
@@ -1472,7 +1472,7 @@ export default function Golf() {
             <Dialog className="banner__in">
               <h2 id="banner-title">{TEXT[0]}</h2>
               <p>{TEXT[1]}</p>
-              {fatal && (kind === "down" || kind === "empty" || kind === "missing") && <Retry secs={retryIn(autoTries)} onRetry={() => (setAutoTries((n) => n + 1), setFatal(null), setBoot((b) => b + 1))} />}
+              {fatal && (kind === "down" || kind === "empty" || kind === "missing") && <Retry secs={bootRetrySecs(autoTries)} onRetry={() => (setAutoTries((n) => n + 1), setFatal(null), setBoot((b) => b + 1))} />}
               {kind === "webgl" && cfg && (
                 <p><a href={`${cfg.web}${REALM_PATH}`} target="_blank" rel="noopener noreferrer">Play it as text on gno.land ↗</a></p>
               )}
